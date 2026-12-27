@@ -1,24 +1,25 @@
 # Flight tracker
 
-Follow any airline flight in the air right now, from right behind the plane.
+Explore the Earth in 3D with every airliner in the air right now, and follow any of them from right behind the plane.
 
 **Open it: https://iirickyii.github.io/flight-tracker/**
 
-![The app following a flight](preview.png)
+![The Earth with the planes in the air](preview.png)
 
 ## What you can do
 
-- **Find a flight** by number, airline, aircraft registration, route (city, airport or country) or place ("what is flying near Paris").
+- **Explore the Earth.** Drag to turn it, scroll or pinch to zoom from space down to streets and 3D buildings, right-drag or twist to rotate and tilt. Click a plane to follow it, or an airport to see what is flying around it.
+- **Find a flight** by number, airline, aircraft registration, route (city, airport or country) or place ("what is flying near Paris"). Matches light up on the globe.
 - **Follow your own trip** by scanning a boarding pass. The barcode is read on your device and saved only there.
 - **Watch the takeoff and landing** on the real runway that best fits the route. These are simulated with typical speeds.
 - **See when something is unusual**: emergency codes, a likely diversion, holding, a landing somewhere else, or lost signal.
 
-It works on phones, tablets and computers. On a computer, search stays open on the left; drag to look around, scroll to zoom, and press `/` to search.
+It works on phones, tablets and computers. The search, the headline and the trip details each have a button to minimise them. Press `/` to search.
 
 ## How it works
 
 - `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action publishes the result with the site and books its own next run about 5 minutes later. To stop refreshing, disable the workflow in the Actions tab. The page always shows when the plane was last heard.
-- Between updates the page moves each plane forward from its last real position. Planes go silent over oceans; their last position is kept for up to 6 hours.
+- Between updates the page moves each plane forward from its last real position. Planes go silent over oceans; their last position is kept for up to 6 hours. The globe leaves out planes that should have landed since they were last heard.
 - `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
 - Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
 

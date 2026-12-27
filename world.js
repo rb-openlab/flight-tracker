@@ -76,7 +76,7 @@ const FLEET = 'https://cdn.jsdelivr.net/gh/Flightradar24/fr24-3d-models@dd532676
 const MODEL = Object.fromEntries(`a318 A318|a319 A319 A19N|a320 A320 A20N|a321 A321 A21N|a332 A332 A338 A310 A306|a333 A333 A339|a343 A342 A343|a346 A345 A346|a359 A359 A35K|a380 A388|b736 B736 B735|b737 B737 B37M B733 B712|b738 B738 B38M B734|b739 B739 B39M B3XM|b744 B744|b748 B748|b752 B752|b753 B753|b762 B762|b763 B763|b764 B764|b772 B772 B77L|b773 B773 B77W B779|b788 B788|b789 B789 B78X|cs100 BCS1|cs300 BCS3|crj700 CRJ7|crj900 CRJ9 CRJX|e170 E170 E75L E75S|e190 E190 E195 E290 E295|q400 DH8D|atr42 AT72 AT75 AT76`.split('|').flatMap(s => { const [m, ...t] = s.split(' '); return t.map(x => [x, m]); }));
 
 /* ───────── World ───────── */
-export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
+export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, onPlace }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.autoClear = false;
   const small = Math.min(innerWidth, innerHeight) < 600;
@@ -142,6 +142,8 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
       vec3 black = base * (vec3(.10, .135, .25) + vec3(.26, .32, .46) * m * (.4 + .6 * max(dot(face, moon), 0.))) + vec3(.012, .019, .055);
       black += water * vec3(.55, .62, .75) * pow(max(dot(mirror, moon), 0.), 60.) * m * .6;
       float low = 1. - smoothstep(1., 9., high); glow *= mix(1., .16 + .3 * smoothstep(4., 40., dist), low);     // near the ground, lamps and windows take over
+      float middle = smoothstep(1., 5., high) * (1. - smoothstep(250., 1800., high));                          // the light map is coarse up close: let streets and fields in the photo shape it
+      glow *= mix(1., .10 + .62 * smoothstep(.16, .58, dot(land, vec3(.34, .33, .33))), middle); glow *= 1. - .8 * water * middle;
       float street = mix(1., .35 + 1.1 * smoothstep(.55, .9, noise(u * width * 14.)), close * .8);
       black += (vec3(1., .66, .32) * glow * 1.15 + vec3(1., .9, .7) * glow * glow * .6) * street * mix(1., .4, close);
       gl_FragColor = vec4(air(mix(black, lit, day), up, dir, dist), 1.);
@@ -545,20 +547,188 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
   const line = (n, size) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)), m = new THREE.Points(g, new THREE.PointsMaterial({ map: crispDot, size, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false })); m.material.depthTest = false; m.frustumCulled = false; guide.add(m); return m; };
   const dots = line(110, 4), path = line(300, 4), amber = new THREE.Color(0xffc878), noon = new THREE.Color(0xffffff);
 
-  /* Drag to look around */
-  const orbit = { yaw: 0, tilt: 0, zoom: 1 }; let drag = null;
-  canvas.style.touchAction = 'none';
-  canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', e => { if (!drag) return; orbit.yaw += (e.clientX - drag[0]) * .006; orbit.tilt = clamp(orbit.tilt + (e.clientY - drag[1]) * .004, -.2, 1.05); drag = [e.clientX, e.clientY]; });
-  canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.zoom = clamp(orbit.zoom * Math.exp(clamp(e.deltaY, -80, 80) * .002), .7, 3); }, { passive: false });
-  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { drag = null; });
+  /* ── Every plane in the air, drawn on the globe where it should be by now ── */
+  const icon = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.scale(64 / 24, 64 / 24); const p = new Path2D('M22 12c0-.9-1.1-1.5-2.3-1.5h-4.9L10 3H8l2.3 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z'); g.lineJoin = 'round'; g.lineWidth = 2; g.strokeStyle = 'rgba(8,13,36,.8)'; g.stroke(p); g.fillStyle = '#fff'; g.fill(p); const t = new THREE.CanvasTexture(c); t.flipY = false; return t; })();
+  const planesMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: icon }, eyeAt: { value: V(2, 0, 0) }, size: { value: 8 }, aspect: { value: 1 } },
+    vertexShader: `attribute vec3 way; attribute float seen; varying vec2 d; varying float a, tiny; uniform vec3 eyeAt; uniform float size, aspect;
+      void main() {
+        vec3 to = (modelMatrix * vec4(position, 1.)).xyz / 6371. - eyeAt; float t = clamp(-dot(eyeAt, to) / dot(to, to), 0., 1.);
+        vec4 v = modelViewMatrix * vec4(position, 1.), p = projectionMatrix * v, q = projectionMatrix * modelViewMatrix * vec4(position + way * length(v.xyz) * .01, 1.);
+        vec2 s = (q.xy / q.w - p.xy / p.w) * vec2(aspect, 1.); d = length(s) > 1e-7 ? normalize(s) : vec2(1., 0.); a = min(seen, 1.); gl_PointSize = size * max(seen, 1.); tiny = 1. - smoothstep(12., 26., size);
+        gl_Position = t < 1. && length(eyeAt + to * t) < .9995 ? vec4(2., 2., 2., 1.) : p;               // behind the Earth
+      }`,
+    fragmentShader: `uniform sampler2D map; varying vec2 d; varying float a, tiny; void main() { vec2 s = vec2(gl_PointCoord.x - .5, .5 - gl_PointCoord.y) * 1.42; vec2 u = vec2(dot(s, d) + .5, .5 - dot(s, vec2(-d.y, d.x))); if (max(abs(u.x - .5), abs(u.y - .5)) > .5) discard; vec4 c = texture2D(map, u); gl_FragColor = vec4(mix(c.rgb, vec3(1.), tiny * .75) * vec3(1., .84, .50), c.a * a); }` });
+  const traffic = { list: null, n: 0, at: 0, mesh: new THREE.Points(new THREE.BufferGeometry(), planesMat) }, trafficScene = new THREE.Scene(); traffic.mesh.frustumCulled = false; trafficScene.add(traffic.mesh);
+  function setTraffic(list) {
+    const n = list.length; Object.assign(traffic, { list, n, at: 0, up: new Float64Array(n * 3), lit: undefined, dir: new Float64Array(n * 3), rate: new Float64Array(n), most: new Float64Array(n), pos: new Float64Array(n * 3) });
+    const old = traffic.fresh = new Float32Array(n), now = Date.now() / 1000;
+    list.forEach((p, i) => {
+      const up = onGlobe(p.lat, p.lon), to = p.leg && onGlobe(p.leg.to.lat, p.leg.to.lon); let dir;
+      if (to && up.angleTo(to) > .001) { dir = to.clone().addScaledVector(up, -to.dot(up)).normalize(); traffic.most[i] = up.angleTo(to); }
+      else { const [e, m] = frameAt(up), h = (p.track || 0) * rad; dir = m.multiplyScalar(Math.cos(h)).addScaledVector(e, Math.sin(h)); traffic.most[i] = to ? 0 : p.kmh / 3600 * 1800 / R; }
+      up.toArray(traffic.up, i * 3); dir.toArray(traffic.dir, i * 3); traffic.rate[i] = p.kmh / 3600 / R; old[i] = now - p.seen > 1200 ? .5 : 1;
+    });
+    const g = traffic.mesh.geometry; g.dispose(); const next = traffic.mesh.geometry = new THREE.BufferGeometry();
+    next.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); next.setAttribute('way', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); next.setAttribute('seen', new THREE.BufferAttribute(old.slice(), 1));
+  }
+  function lightUp(lit) {                                      // planes that match the search stand out, the rest fade
+    traffic.lit = lit; const a = traffic.mesh.geometry.attributes.seen; traffic.list.forEach((p, i) => { a.array[i] = !lit ? traffic.fresh[i] : lit.has(p.callsign) ? 1.35 : .13; }); a.needsUpdate = true;
+  }
+  function moveTraffic(base) {
+    const { list, n, up, dir, rate, most, pos } = traffic, a = traffic.mesh.geometry.attributes, p = a.position.array, w = a.way.array, b = base.toArray(), now = Date.now() / 1000;
+    for (let i = 0; i < n; i++) {
+      const t = Math.min(most[i], Math.max(0, now - list[i].seen) * rate[i]), c = Math.cos(t), s = Math.sin(t), r = R + list[i].alt / 1000;
+      for (let k = i * 3, e = k + 3, q = 0; k < e; k++, q++) { pos[k] = (up[k] * c + dir[k] * s) * r; p[k] = pos[k] - b[q]; w[k] = dir[k] * c - up[k] * s; }
+    }
+    traffic.mesh.position.copy(base); a.position.needsUpdate = a.way.needsUpdate = true;
+  }
+  const onScreen = i => screenOf(traffic.pos[i * 3], traffic.pos[i * 3 + 1], traffic.pos[i * 3 + 2]);
+  const screenOf = (x, y, z) => {                              // where a point is in the window, or null when it is out of sight
+    const m = viewProj.elements, w = m[3] * x + m[7] * y + m[11] * z + m[15]; if (w <= 0) return null;
+    const dx = x - eye.x, dy = y - eye.y, dz = z - eye.z, t = -(eye.x * dx + eye.y * dy + eye.z * dz) / (dx * dx + dy * dy + dz * dz); if (t > 0 && t < 1 && Math.hypot(eye.x + dx * t, eye.y + dy * t, eye.z + dz * t) < R * .9995) return null;
+    return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / w * .5 + .5) * W, (.5 - (m[1] * x + m[5] * y + m[9] * z + m[13]) / w * .5) * H];
+  };
+  function planeNear(x, y, reach) { let best = -1; for (let i = 0; i < traffic.n; i++) { if (traffic.lit && !traffic.lit.has(traffic.list[i].callsign)) continue; const s = onScreen(i); if (!s) continue; const d = Math.hypot(s[0] - x, s[1] - y); if (d < reach) { reach = d; best = i; } } return best; }
 
-  let blend = 1, blendFrom = 1, blendTo = 1, blendStart = 0, revealed = 0, lastChoice = 0, lastEye = V(), info = {};
+  /* the route of the plane under the pointer: bright ahead, faint behind */
+  const trace = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { eyeAt: planesMat.uniforms.eyeAt, size: { value: 4 } },
+    vertexShader: `attribute float seen; varying float a; uniform vec3 eyeAt; uniform float size; void main() { vec3 to = position / 6371. - eyeAt; float t = clamp(-dot(eyeAt, to) / dot(to, to), 0., 1.); a = seen; gl_PointSize = size; gl_Position = t < 1. && length(eyeAt + to * t) < .9995 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: `varying float a; void main() { gl_FragColor = vec4(1., .78, .47, a * (1. - smoothstep(.3, .5, length(gl_PointCoord - .5)))); }` })); trace.frustumCulled = false; trace.visible = false; trace.renderOrder = -1; trafficScene.add(trace);
+  function drawTrace(i) {
+    const p = traffic.list[i]; trace.visible = !!p?.leg; if (!trace.visible) return;
+    const here = V(...traffic.pos.slice(i * 3, i * 3 + 3)).normalize(), pos = [], seen = [];
+    for (const [end, alpha] of [[p.leg.to, 1], [p.leg.from, .45]]) { const to = onGlobe(end.lat, end.lon), n = 160; for (let k = 1; k <= n; k++) { slerp(here, to, k / n).multiplyScalar(R + p.alt / 1000 * (1 - k / n)).toArray(pos, pos.length); seen.push(alpha); } }
+    trace.geometry.dispose(); trace.geometry = new THREE.BufferGeometry(); trace.geometry.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); trace.geometry.setAttribute('seen', new THREE.Float32BufferAttribute(seen, 1)); trace.material.uniforms.size.value = 4 * renderer.getPixelRatio();
+  }
+
+  /* airports to name: the busiest first, as many as fit without touching */
+  let named = [], placesFrom = null;
+  function choosePlaces(list, left, avoid) {
+    if (placesFrom !== list) { placesFrom = list; for (const p of list) p.at ??= onGlobe(p.lat, p.lon).multiplyScalar(R + p.elev / 1000); }
+    const taken = [], most = W < 600 ? 9 : 18, code = globe.dist < 2500, next = [];
+    for (const p of list) {
+      if (next.length >= most || (p.count < 12 && globe.dist > 2500) || (p.count < 4 && globe.dist > 700)) break;
+      const s = screenOf(p.at.x, p.at.y, p.at.z); if (!s || s[0] < left + 12 || s[1] < 24 || s[1] > H - 24) continue;
+      const text = code ? `${p.city} ${p.code}` : p.city, w = text.length * 7.6 + 24; if (s[0] + w > W - 12 || avoid.some(b => s[0] + w > b.left - 8 && s[0] - 8 < b.right && s[1] + 14 > b.top && s[1] - 14 < b.bottom)) continue;
+      if (globe.dist > globe.fit * .5 && p.at.dot(eye) / eye.length() / R < R / eye.length() + .12) continue;          // not on the very edge of the globe
+      if (taken.some(([x, y, v]) => s[0] - 8 < x + v + 8 && s[0] + w + 8 > x - 8 && Math.abs(s[1] - y) < 28)) continue;
+      taken.push([s[0], s[1], w]); next.push({ place: p, text, w, spot: s });
+    }
+    named = next;
+  }
+  const placeNear = (x, y) => named.find(n => n.spot && x > n.spot[0] - 12 && x < n.spot[0] + n.w && Math.abs(y - n.spot[1]) < 14)?.place;
+
+  const nameUnder = (x, y) => globe.dist < 700 && planeNear(x, y, 14) >= 0 ? undefined : placeNear(x, y);      // close in there is room to aim at a plane beside an airport
+
+  /* ── Moving around: turn the globe while exploring, or look around the plane being followed ── */
+  const frameAt = n => { const e = V(0, 1, 0).cross(n).normalize(); return [e, n.clone().cross(e)]; };            // east and north
+  const orbit = { yaw: 0, tilt: 0, zoom: 1 }, viewProj = new THREE.Matrix4(), CLOSEST = .7;
+  const globe = { on: false, lat: 24, lon: -new Date().getTimezoneOffset() / 4, dist: 0, goal: 0, fit: 0, head: 0, tilt: 0, lean: 0, elev: 0, idle: true, glide: null, aim: null, fly: null, hover: null, hot: -1, named: 0, last: 0 };
+  const focal = () => H / 2 / Math.tan(22.5 * rad), fingers = new Map(); let travelled = 0, touch = false, pace = [0, 0, 0];
+  function pan(dx, dy) {
+    const km = globe.dist / focal(), ahead = dy * km / Math.max(.35, Math.cos(globe.lean)), side = -dx * km, c = Math.cos(globe.head), s = Math.sin(globe.head);
+    globe.lat = clamp(globe.lat + (ahead * c - side * s) / 111.2, -84, 84); globe.lon += (ahead * s + side * c) / 111.2 / Math.max(.15, Math.cos(globe.lat * rad)); globe.lon -= 360 * Math.round(globe.lon / 360); globe.aim = null;
+  }
+  function zoomBy(factor, x, y) {                              // zooming in heads for the place under the pointer
+    globe.idle = false; globe.glide = globe.fly = null; globe.goal = clamp(globe.goal * factor, CLOSEST, globe.fit * 1.25); globe.aim = null;
+    if (factor < 1 && x !== undefined) {
+      const d = V(x / W * 2 - 1, 1 - y / H * 2, .5).unproject(camera).sub(eye).normalize(), b = eye.dot(d), r = R + globe.elev, q = b * b - eye.lengthSq() + r * r;
+      if (q > 0) globe.aim = latLon(eye.clone().addScaledVector(d, -b - Math.sqrt(q)).normalize());
+    }
+  }
+  const at = e => { const b = canvas.getBoundingClientRect(); return [e.clientX - b.left, e.clientY - b.top]; };
+  canvas.style.touchAction = 'none';
+  canvas.addEventListener('contextmenu', e => { if (globe.on) e.preventDefault(); });
+  canvas.addEventListener('pointerdown', e => { touch = e.pointerType !== 'mouse'; if (!fingers.size) travelled = 0; else travelled = 99; fingers.set(e.pointerId, at(e)); canvas.setPointerCapture(e.pointerId); globe.idle = false; globe.glide = globe.fly = null; globe.goal = globe.on && globe.dist ? globe.dist : globe.goal; pace = [0, 0, 0]; });
+  canvas.addEventListener('pointermove', e => {
+    const now = at(e), was = fingers.get(e.pointerId); globe.hover = e.pointerType === 'mouse' && !was ? now : null; if (!was) return;
+    const dx = now[0] - was[0], dy = now[1] - was[1]; travelled += Math.hypot(dx, dy);
+    if (fingers.size === 2) {                                  // pinch to zoom, twist to turn
+      const other = [...fingers].find(([id]) => id !== e.pointerId)[1], a = [was[0] - other[0], was[1] - other[1]], b = [now[0] - other[0], now[1] - other[1]], k = Math.max(1, Math.hypot(...a)) / Math.max(1, Math.hypot(...b));
+      if (globe.on) { let turn = Math.atan2(b[1], b[0]) - Math.atan2(a[1], a[0]); turn -= Math.PI * 2 * Math.round(turn / Math.PI / 2); globe.head -= turn; pan(dx / 2, dy / 2); globe.dist = globe.goal = clamp(globe.dist * k, CLOSEST, globe.fit * 1.25); } else orbit.zoom = clamp(orbit.zoom * k, .7, 3);
+    } else if (fingers.size === 1) {
+      if (!globe.on) { orbit.yaw += dx * .006; orbit.tilt = clamp(orbit.tilt + dy * .004, -.2, 1.05); }
+      else if (e.buttons & 2 || e.shiftKey || e.ctrlKey) { globe.head += dx * .006; globe.tilt = clamp(globe.tilt - dy * .005, -1.3, 1.3); }
+      else if (travelled > 5) { pan(dx, dy); const t = performance.now(), dt = Math.max(8, t - pace[2]) / 1000; pace = [pace[0] * .6 + dx / dt * .4, pace[1] * .6 + dy / dt * .4, t]; }
+    }
+    fingers.set(e.pointerId, now);
+  });
+  canvas.addEventListener('pointerleave', () => { globe.hover = null; });
+  for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, e => {
+    const p = fingers.get(e.pointerId); fingers.delete(e.pointerId); if (!p || !globe.on || fingers.size || n === 'pointercancel') return;
+    if (travelled > 5 && !calm && performance.now() - pace[2] < 60 && travelled < 1e5) globe.glide = [pace[0], pace[1]];
+  });
+  canvas.addEventListener('click', e => {
+    if (!globe.on || travelled > 5) return; const p = at(e), over = nameUnder(...p), i = over ? -1 : planeNear(...p, touch ? 26 : 16);
+    if (over) onPlace(over, globe.dist); else if (i >= 0) onPick(traffic.list[i]);
+  });
+  canvas.addEventListener('dblclick', e => { const p = at(e); if (globe.on && !globe.fly && planeNear(...p, 16) < 0) zoomBy(.4, ...p); });
+  canvas.addEventListener('wheel', e => {
+    e.preventDefault(); const step = clamp(e.deltaY * (e.deltaMode ? 30 : 1) * (e.ctrlKey ? 5 : 1), -100, 100);
+    if (globe.on) zoomBy(Math.exp(step * .0032), ...at(e)); else orbit.zoom = clamp(orbit.zoom * Math.exp(clamp(step, -80, 80) * .002), .7, 3);
+  }, { passive: false });
+  canvas.addEventListener('keydown', e => {
+    const go = { ArrowLeft: [90, 0], ArrowRight: [-90, 0], ArrowUp: [0, 90], ArrowDown: [0, -90] }[e.key], z = { '+': .6, '=': .6, '-': 1.6, _: 1.6 }[e.key]; if (!globe.on || e.metaKey || e.ctrlKey || !(go || z)) return;
+    e.preventDefault(); globe.idle = false; globe.fly = null; if (z) zoomBy(z); else if (calm) pan(...go); else globe.glide = go.map(v => v * 5);
+  });
+
+  let room = null, roomAt = 0;
+  function free(now, view) {
+    const want = view.box(), k = Math.min(1, (now - roomAt) / 1000 * 9); roomAt = now;
+    room = !room || calm ? want : room.map((v, i) => Math.abs(want[i] - v) < 1 ? want[i] : v + (want[i] - v) * k); return room;
+  }
+  function drawEarth(now, view) {
+    const g = globe, dt = Math.min(.1, (now - g.last) / 1000); g.last = now;
+    if (!g.on) { g.on = true; room = null; flight = null; revealed = 0; opened = now; fingers.clear(); g.glide = g.aim = g.hover = null; trace.visible = false; named = []; g.hot = -1; [...cities.keys()].forEach(dropCity); }
+    const [top, bottomEdge, left, right] = free(now, view), px = .46 * Math.min(right - left, bottomEdge - top), fit = R * (Math.sqrt(1 + (focal() / px) ** 2) - 1);
+    if (!g.dist || (fit !== g.fit && g.goal > g.fit * .97 && !g.fly)) g.dist = g.goal = fit; g.fit = fit;
+    if (g.fly) {                                               // travel to a place, rising on the way when it is far
+      const f = g.fly; f.start ??= now; const t = clamp((now - f.start) / f.time), s = t * t * t * (t * (6 * t - 15) + 10), end = Math.log(f.dist ?? fit), base = Math.log(f.from) + (end - Math.log(f.from)) * s;
+      f.a ??= onGlobe(g.lat, g.lon); const b = onGlobe(f.lat, f.lon), top = Math.log(f.a.angleTo(b) * R * .8 + 1); [g.lat, g.lon] = latLon(slerp(f.a, b, s)); g.dist = g.goal = Math.exp(base + Math.max(0, top - base) * 4 * s * (1 - s)); if (t === 1) g.fly = null;
+    }
+
+    if (g.idle && !calm && g.hot < 0) g.lon -= dt * 1.5;
+    if (g.glide) { const aim = g.aim; pan(g.glide[0] * dt, g.glide[1] * dt); g.aim = aim; const k = Math.exp(-dt * 4.5); g.glide[0] *= k; g.glide[1] *= k; if (Math.hypot(...g.glide) < 4) g.glide = null; }
+    if (g.dist !== g.goal) {
+      const was = g.dist; g.dist = calm || Math.abs(Math.log(g.goal / g.dist)) < .002 ? g.goal : g.dist * Math.pow(g.goal / g.dist, 1 - Math.exp(-dt * 8));
+      if (g.aim && g.dist < was) { const k = 1 - g.dist / was; let d = g.aim[1] - g.lon; d -= 360 * Math.round(d / 360); g.lat = clamp(g.lat + (g.aim[0] - g.lat) * k, -84, 84); g.lon += d * k; }
+    }
+    const far = smooth(Math.log(2500), Math.log(9000), Math.log(g.dist)); if (far && !fingers.size) { g.head -= Math.PI * 2 * Math.round(g.head / Math.PI / 2); g.head *= 1 - far * Math.min(1, dt * 5); }
+    g.lean = clamp(1.08 * smooth(Math.log(500), Math.log(5), Math.log(g.dist)) + g.tilt * (1 - far), 0, 1.36);
+
+    const heaven = skyAt(view.ms); S.sun.value.copy(heaven.sun.at); S.moon.value.copy(heaven.moon.at); S.moonlit.value = heaven.moonlit;
+    const n = onGlobe(g.lat, g.lon), [e, m] = frameAt(n), ahead = m.multiplyScalar(Math.cos(g.head)).addScaledVector(e, Math.sin(g.head)), high0 = groundAt(n) / 1000; g.elev += (high0 - g.elev) * (g.dist > 400 ? 1 : Math.min(1, dt * 4));
+    const focus = n.clone().multiplyScalar(R + g.elev); eye.copy(focus).addScaledVector(ahead, -Math.sin(g.lean) * g.dist).addScaledVector(n, Math.cos(g.lean) * g.dist);
+    const floor = R + groundAt(eye.clone().normalize()) / 1000 + .06; if (eye.length() < floor) eye.setLength(floor);
+    probe.position.copy(eye); probe.up.copy(n).multiplyScalar(Math.sin(g.lean)).addScaledVector(ahead, Math.cos(g.lean)); probe.lookAt(focus); camera.quaternion.copy(probe.quaternion); camera.position.copy(eye);
+    camera.setViewOffset(W, H, W / 2 - (left + right) / 2, H / 2 - (top + bottomEdge) / 2, W, H);
+    const high = Math.max(.001, eye.length() - R), clear = Math.max(.02, high - groundAt(eye.clone().normalize()) / 1000);
+    camera.near = clamp(clear * .18, .004, 2500); camera.far = Math.sqrt(eye.lengthSq() - R * R) + 700; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    S.cam.value.copy(eye).divideScalar(R); S.high.value = high; toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon.at).multiplyScalar(60.3).sub(S.cam.value).normalize();
+    if (now - lastChoice > 120 || eye.distanceTo(lastEye) > clear * .3) { lastChoice = now; lastEye.copy(eye); chooseTiles(); chooseCities(n, clear); }
+    if (!revealed && (settled || (shown.length > 3 && now - opened > 6000))) { revealed = now; onReveal(); }
+
+    if (view.sky !== traffic.list) { setTraffic(view.sky); g.hot = -1; } if (view.lit !== traffic.lit) lightUp(view.lit);
+    if (traffic.n && (g.dist < 3000 || now - traffic.at > 1000 || !traffic.at)) { traffic.at = now; moveTraffic(focus); }
+    const was = g.hot; const over = g.hover && nameUnder(...g.hover); g.hot = !g.hover || over ? -1 : planeNear(...g.hover, 16); if (g.hot !== was) drawTrace(g.hot);
+    const spot = g.hot >= 0 ? onScreen(g.hot) : null; canvas.style.cursor = spot || over ? 'pointer' : '';
+    if (view.places.length && now - g.named > 250) { g.named = now; choosePlaces(view.places, left, view.avoid()); } for (const p of named) p.spot = screenOf(p.place.at.x, p.place.at.y, p.place.at.z);
+    planesMat.uniforms.size.value = (8 + 16 * smooth(Math.log(fit * .8), Math.log(500), Math.log(g.dist))) * 1.42 * renderer.getPixelRatio(); planesMat.uniforms.aspect.value = W / H; planesMat.uniforms.eyeAt.value.copy(S.cam.value);
+    guideCam.copy(camera, false); guideCam.near = .03; guideCam.updateProjectionMatrix(); guideCam.updateMatrixWorld();
+    renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); if (traffic.n) renderer.render(trafficScene, guideCam);
+    return info = { earth: true, light: false, wide: true, near: g.dist < fit * .75, dest: null, tip: spot && { at: spot, plane: traffic.list[g.hot] }, named, lat: g.lat, lon: g.lon, dist: g.dist, lean: g.lean, head: g.head, alt: high * 1000, agl: clear * 1000, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((q, c) => q + (c.buildings ?? 0), 0), planes: traffic.n };
+  }
+
+  let blend = 1, blendFrom = 1, blendTo = 1, blendStart = 0, revealed = 0, lastChoice = 0, lastEye = V(0, 0, 0), info = {}, opened = 0, arrive = null;
   function draw(now, view) {
     const w = app.clientWidth, h = app.clientHeight; if (w !== W || h !== H) { W = w; H = h; renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.max(1, Math.sqrt(6e6 / (W * H))))); renderer.setSize(W, H, false); camera.aspect = planeCam.aspect = W / H; fitted = ''; }
-    if (!view.flight || !W) return info;
+    if (view.hold || !W) return info;
+    if (!view.flight) return drawEarth(now, view);
+    const dive = globe.on && revealed && !calm && !view.show ? { dir: eye.clone().normalize(), high: eye.length() - R, turn: camera.quaternion.clone(), shift: camera.view ? [camera.view.offsetX, camera.view.offsetY] : [0, 0] } : null;
+    if (globe.on) { globe.on = false; room = null; canvas.style.cursor = ''; fingers.clear(); }
     if (flight !== view.flight) setFlight(view.flight);
-    const box = view.box(); if (fitted !== `${W} ${H} ${box}`) { fitRoute(...box); fitted = `${W} ${H} ${box}`; }
+    if (dive) { arrive = dive; blend = blendFrom = 1; blendTo = 0; blendStart = now; revealed = now; onReveal(); }
+    const box = free(now, view); if (fitted !== `${W} ${H} ${box}`) { fitRoute(...box); fitted = `${W} ${H} ${box}`; }
 
     const heaven = skyAt(view.ms); S.sun.value.copy(heaven.sun.at); S.moon.value.copy(heaven.moon.at); S.moonlit.value = heaven.moonlit;
 
@@ -574,7 +744,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
 
     if (!revealed) { blend = blendFrom = 1; blendTo = 1; blendStart = now; }
     const want = view.overview ? 1 : 0; if (revealed && blendTo !== want) { blendFrom = blend; blendTo = want; blendStart = now; }
-    const bt = calm ? 1 : clamp((now - blendStart) / 2400); blend = blendFrom + (blendTo - blendFrom) * smooth(0, 1, bt); if (view.show) blend = 0;
+    const bt = calm ? 1 : clamp((now - blendStart) / (arrive ? 3600 : 2400)); blend = blendFrom + (blendTo - blendFrom) * smooth(0, 1, bt); if (view.show) blend = 0; if (arrive && (blend === 0 || blendTo || !revealed)) arrive = null;
 
     /* camera: behind the plane, blended with a view of the whole route */
     const back = (Math.max(span, length * .85) * 3.5 * orbit.zoom) / 1000, camHigh = pose.alt / 1000, dip = Math.acos(R / (R + Math.max(0, camHigh))), near = smooth(3, .15, pose.agl / 1000);
@@ -585,7 +755,12 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
     /* keep the whole plane between the text and the card, whatever the screen size */
     const slide = W / 2 - (box[2] + box[3]) / 2; let lift = 0; { const floorY = box[1] + 20, focal = H / 2 / Math.tan(camera.fov * rad / 2), reach = chase.distanceTo(pos); probe.position.copy(chase);
       const v = pos.clone().sub(chase).applyQuaternion(qa.copy(camera.quaternion).invert()), y = H / 2 - v.y / -v.z * focal, half = Math.max(span * .16, length * .24) / 1000 / reach * focal; lift = Math.max(0, y + half - floorY); }
-    if (blend) {
+    if (blend && arrive) {
+      const near0 = chase.clone().normalize(), q = smooth(.4, 1, blend), dir = slerp(near0, arrive.dir, q), low = Math.log(chase.length() - R), base = low + (Math.log(arrive.high) - low) * blend, top = Math.log(near0.angleTo(arrive.dir) * R * .8 + 1);
+      camera.position.copy(dir).multiplyScalar(R + Math.exp(base + Math.max(0, top - base) * 4 * q * (1 - q)));
+      camera.quaternion.slerp(qa.setFromUnitVectors(arrive.dir, dir).multiply(arrive.turn), smooth(.05, .8, blend)); const s = smooth(.1, 1, blend);
+      camera.setViewOffset(W, H, arrive.shift[0] * s + slide * (1 - s), arrive.shift[1] * s + lift * (1 - s), W, H);
+    } else if (blend) {
       const far = mid.clone().multiplyScalar(farAt); probe.position.copy(far); probe.up.copy(north); probe.lookAt(0, 0, 0); camera.quaternion.slerp(qa.copy(probe.quaternion), smooth(.25, 1, blend));
       const rise = Math.exp(Math.log(chase.length() - R) * (1 - blend) + Math.log(far.length() - R) * blend); camera.position.copy(slerp(chase.clone().normalize(), mid, smooth(.45, 1, blend))).multiplyScalar(R + rise);
       const s = smooth(.4, 1, blend); camera.setViewOffset(W, H, shift[0] * s + slide * (1 - s), shift[1] * s + lift * (1 - s), W, H);
@@ -600,7 +775,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
     /* plane */
     const t = calm ? 0 : now / 1000, steady = pose.ground ? 0 : 1;
     plane.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, ahead.clone().negate())); plane.rotateX(pose.pitch * rad + Math.sin(t * .37) * .006 * steady); plane.rotateZ(Math.sin(t * .5) * .022 * steady);
-    const big = blend ? 1 + (Math.max(1, eye.distanceTo(pos) * 1000 * .085 / span) - 1) * smooth(.1, .6, blend) : 1; plane.scale.setScalar(big);
+    const big = blend ? 1 + (Math.max(1, eye.distanceTo(pos) * 1000 * .085 / span) - 1) * smooth(.1, .6, blend) : 1; plane.scale.setScalar(big * (arrive ? Math.max(.001, smooth(.97, .7, blend) * (.35 + .65 * smooth(.6, .1, blend))) : 1));
     planeCam.position.copy(eye).sub(pos).multiplyScalar(1000); planeCam.quaternion.copy(camera.quaternion); const gap = planeCam.position.length(); planeCam.near = Math.max(1, gap * .04); planeCam.far = gap * 6 + 800;
     if (camera.view?.enabled) planeCam.setViewOffset(W, H, camera.view.offsetX, camera.view.offsetY, W, H); else if (planeCam.view) planeCam.clearViewOffset(); planeCam.updateProjectionMatrix(); planeCam.updateMatrixWorld();
     const wheels = view.show ? (view.show.kind === 'takeoff' ? 1 - smooth(25, 90, pose.agl) : 1) : smooth(700, 450, pose.agl); gear.visible = wheels > .01 && blend < .5; gear.position.y = (1 - wheels) * -bottom * .45; gear.scale.y = Math.max(.05, wheels);
@@ -637,5 +812,8 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
     info = { light, wide: blend > .5, show: !!view.show, dest: seen && q.z < 1 && !(blend > 0 && blend < 1) ? [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H] : null, alt: pose.alt, agl: pose.agl, speed: pose.speed, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((n, c) => n + (c.buildings ?? 0), 0), sunHeight: Math.asin(clamp(up.dot(S.sun.value), -1, 1)) / rad, moonHeight: Math.asin(clamp(up.dot(S.moon.value), -1, 1)) / rad, moonlit: heaven.moonlit, triangles: renderer.info.render.triangles };
     return info;
   }
-  return { draw, fly: kind => fly(kind), ready: () => settled && citySettled, info: () => info, orbit };
+  /* back to the whole Earth, turned to a given place */
+  const explore = (lat, lon) => { Object.assign(globe, { lat, lon, dist: calm ? 0 : 60, head: 0, tilt: 0, idle: false, glide: null, aim: null, fly: calm ? null : { lat, lon, from: 60, time: 2600 } }); };
+  const flyTo = (lat, lon, dist) => { if (calm) Object.assign(globe, { lat, lon, dist, goal: dist, idle: false }); else Object.assign(globe, { idle: false, glide: null, aim: null, fly: { lat, lon, dist, from: globe.dist || 12000, time: 2600 } }); };
+  return { draw, explore, flyTo, zoom: zoomBy, placed: i => onScreen(i), fly: kind => fly(kind), ready: () => settled && citySettled, info: () => info, orbit };
 }

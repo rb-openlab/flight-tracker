@@ -5,9 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080d24">
 <title>Flight tracker</title>
-<meta name="description" content="Follow any airline flight in the air right now, from right behind the plane.">
+<meta name="description" content="Explore the Earth with every airliner in the air right now, and follow any flight from right behind the plane.">
 <meta property="og:title" content="Flight tracker">
-<meta property="og:description" content="Follow any airline flight in the air right now, from right behind the plane.">
+<meta property="og:description" content="Explore the Earth with every airliner in the air right now, and follow any flight from right behind the plane.">
 <meta property="og:image" content="https://iirickyii.github.io/flight-tracker/preview.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23080d24'/%3E%3Cpath transform='translate(3 3) scale(.75)' fill='%23f8bd62' d='M22 12c0-.9-1.100-1.500-2.300-1.500h-4.900L10 3H8l2.300 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z'/%3E%3C/svg%3E">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -119,6 +119,37 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 .toast { position: absolute; left: 16px; right: 16px; top: 248px; margin: auto; width: fit-content; max-width: calc(100% - 32px); padding: 8px 16px; border-radius: 16px; font-size: var(--t-label);
   opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .2s cubic-bezier(.2,.8,.2,1), background-color .4s; pointer-events: none; }
 .toast.on { opacity: 1; transform: none; }
+/* The Earth, before a flight is chosen */
+.more { display: flex; gap: 8px; }
+.zoom { display: none; margin-left: auto; flex-direction: column; gap: 8px; }
+.earth .zoom { display: flex; }
+.earth .cards, .earth #home, .earth .more { display: none; }
+.earth .bar { justify-content: center; }
+.earth .shade { opacity: 0; }
+.earth.near .shade { opacity: 1; }
+.tip { position: absolute; left: 0; top: 0; max-width: 280px; padding: 8px 16px; border-radius: 16px; font-size: var(--t-label); line-height: 16px; pointer-events: none; opacity: 0; }
+.tip b, .tip span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tip b { font-weight: 500; } .tip span { color: var(--ink-2); }
+.name { position: absolute; left: -4px; top: -12px; display: flex; align-items: center; gap: 8px; height: 24px; font-size: var(--t-label); font-weight: 500; white-space: nowrap; color: #fff; text-shadow: 0 0 4px rgba(5,8,28,.9), 0 1px 8px rgba(5,8,28,.8); pointer-events: none; }
+.name::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px rgba(5,8,28,.7); }
+#names:has(~ #finder:modal) { visibility: hidden; }
+#scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
+/* Minimised panels */
+#headMin { display: flex; align-items: center; gap: 8px; max-width: 100%; border-radius: 8px; }
+#headMin span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#headMin svg { flex: none; transition: transform .2s; }
+#leadShort, .min-head #lead, .min-head #time, .min-head #sub { display: none; }
+.min-head #leadShort { display: block; color: var(--ink); font-weight: 500; }
+.min-head #headMin { height: 32px; }
+.min-head #headMin svg { transform: rotate(180deg); }
+.min-head .shade { height: 160px; }
+.fold { position: absolute; left: 50%; top: 8px; z-index: 1; width: 64px; height: 32px; margin-left: -32px; display: grid; place-items: center; border-radius: 16px; color: var(--ink-2); }
+.fold:hover { background: var(--field); }
+.mini { display: none; position: relative; align-self: center; }
+.min-trip:not(.earth) .mini { display: flex; }
+.min-trip .cards, #finderOpen, #close .back { display: none; }
+@keyframes appear { from { opacity: 0; transform: translateY(8px); } }
+.cards, .mini, #finderOpen, #finder { animation: appear .24s cubic-bezier(.2,.8,.2,1); }
 /* Finder */
 dialog { position: fixed; inset: auto 0 0; margin: auto; width: 100%; max-width: 390px; height: min(680px, 88dvh); padding: 24px 16px 0; border: 0; border-radius: 32px 32px 0 0;
   color: var(--ink); background: var(--sheet); overflow: hidden; }
@@ -126,7 +157,7 @@ dialog[open] { display: flex; flex-direction: column; gap: 16px; }
 dialog::backdrop { background: rgba(3,5,20,.5); }
 .finder-top { display: flex; gap: 8px; align-items: center; }
 .tabs { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 48px; padding: 4px; border-radius: 24px; background: var(--field); }
-.tabs button { border-radius: 20px; font-size: var(--t-label); font-weight: 500; color: var(--ink-2); }
+.tabs button { padding: 0; white-space: nowrap; border-radius: 20px; font-size: var(--t-label); font-weight: 500; color: var(--ink-2); }
 .tabs button[aria-selected=true] { background: var(--ink); color: var(--sheet); }
 .fields { display: flex; flex-direction: column; gap: 8px; }
 .fields[hidden] { display: none; }
@@ -171,6 +202,8 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .hero { padding-top: 8px; }
   .cards { position: absolute; right: 16px; bottom: 16px; width: 336px; grid-template-columns: 1fr 1fr; }
   .trip { grid-column: 1 / -1; grid-row: auto; padding: 16px; }
+  .mini { align-self: flex-end; }
+  .notice { position: absolute; left: 16px; bottom: 16px; margin: 0; max-width: calc(100% - 384px); }
   .tile { padding-block: 8px; }
 }
 /* Computers: search stays open on the left, the view fills the rest. Keep in step with "desk" in the script */
@@ -179,43 +212,61 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .ui { left: var(--side); }
   .bar { position: absolute; top: 24px; right: 24px; gap: 8px; }
   .bar #pill { order: -1; }
+  .earth:not(.lit) #pill { display: none; }
   .hero { padding: 0 0 0 8px; max-width: calc(100% - 256px); }
   .toast { left: calc(var(--side) + 16px); }
   #finder { position: absolute; inset: 24px auto 24px 24px; margin: 0; width: 368px; height: auto; padding: 16px 16px 0; border-radius: 24px;
     background: color-mix(in srgb, var(--sheet) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--shadow); transition: background-color .4s, color .4s; }
-  #close { display: none; }
+  #close .x { display: none; }
+  #close .back { display: inline; }
+  .min-finder { --side: 72px; }
+  .min-finder #finder { display: none; }
+  .min-finder #finderOpen { display: grid; position: absolute; left: 24px; top: 24px; }
   .glass:is(button):hover { background: var(--sheet); }
 }
-@media (max-width: 359px) { .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
+@media (max-width: 359px) { .pill { padding: 0 12px; } .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
 @media (max-height: 640px) and (max-width: 1023px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
-@media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; } }
+@media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; animation: none !important; } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 </head>
 <body>
-<div class="stage day" id="stage">
-<main class="app" id="app">
+<div class="stage wide" id="stage">
+<main class="app earth" id="app">
   <h1 class="sr">Live flight tracker</h1>
-  <canvas id="scene" aria-hidden="true"></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="The Earth with the planes in the air. Arrow keys turn it, plus and minus zoom. Use the search to choose a flight."></canvas>
   <div class="shade" aria-hidden="true"></div>
+  <div id="names" aria-hidden="true"></div>
+  <div class="tip glass" id="tip" aria-hidden="true"><b id="tipName"></b><span id="tipWay"></span></div>
   <div class="dest" id="dest" aria-hidden="true"><b></b><span id="destCode"></span></div>
 
   <div class="ui">
     <div>
       <div class="bar">
-        <button class="glass round" id="view" aria-pressed="false" aria-label="Show whole route" title="Show whole route">
+        <button class="glass round" id="home" aria-label="Back to the Earth" title="Back to the Earth">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.300 3.600 8.500s-1 6.100-3.600 8.500c-2.600-2.400-3.600-5.300-3.600-8.500s1-6.100 3.600-8.500z"/></svg>
         </button>
         <button class="glass pill" id="pill"><span class="dot" id="dot" hidden></span><span id="pillText">Search</span><svg id="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
+        <div class="more">
+        <button class="glass round" id="view" aria-pressed="false" aria-label="Show whole route" title="Show whole route">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="5.500" cy="18" r="2"/><path d="M7.500 18h8a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H13M16.500 2l3 2-3 2"/></svg>
+        </button>
         <button class="glass round" id="share" aria-label="Share flight" title="Share flight">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.500V4M8.500 7 12 3.500 15.500 7M8 10.500H6.500v9h11v-9H16"/></svg>
         </button>
+        </div>
       </div>
-      <div class="hero"><p id="lead">Finding a flight in the air</p><div class="time" id="time"></div><p class="label" id="sub"></p><p class="notice" id="notice" role="status" hidden></p></div>
+      <div class="hero"><p><button id="headMin" type="button" aria-expanded="true" title="Minimise"><span id="lead">In the air right now</span><span id="leadShort"></span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button></p><div class="time" id="time"></div><p class="label" id="sub"></p><p class="notice" id="notice" role="status" hidden></p></div>
     </div>
 
+    <div class="zoom">
+      <button class="glass round" id="zoomIn" aria-label="Zoom in" title="Zoom in"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg></button>
+      <button class="glass round" id="zoomOut" aria-label="Zoom out" title="Zoom out"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M6 12h12"/></svg></button>
+    </div>
+    <button class="glass pill mini" id="tripOpen" type="button" aria-label="Show trip details" title="Show trip details"><span id="miniText"></span><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 10 4-4 4 4"/></svg></button>
     <div class="cards">
       <section class="glass trip" id="trip" aria-label="Trip progress">
+        <button class="fold" id="tripMin" type="button" aria-label="Minimise trip details" title="Minimise"><svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
         <div class="ends codes">
           <button id="takeoff" type="button" disabled><span id="fromCode">–</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" opacity=".2"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg></button>
           <button id="landing" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" opacity=".2"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg><span id="toCode">–</span></button>
@@ -243,12 +294,13 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
     </div>
   </div>
   <div class="toast glass" id="toast" role="status"></div>
+  <button class="glass round" id="finderOpen" type="button" aria-label="Open search" title="Search"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m15.500 15.500 4 4"/></svg></button>
   <dialog id="finder" aria-label="Choose a flight">
     <div class="finder-top">
       <div class="tabs" role="tablist" aria-label="Search by">
         <button type="button" role="tab" data-tab="flight" aria-selected="true">Flight</button><button type="button" role="tab" data-tab="route" aria-selected="false">Route</button><button type="button" role="tab" data-tab="near" aria-selected="false">Near</button><button type="button" role="tab" data-tab="mine" aria-selected="false">My trip</button>
       </div>
-      <button class="round" id="close" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+      <button class="round" id="close" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path class="x" d="m7 7 10 10M17 7 7 17"/><path class="back" d="m14 7-5 5 5 5" stroke-linejoin="round"/></svg></button>
     </div>
     <form id="search">
       <div class="fields" data-for="flight"><input id="query" type="search" placeholder="BA15, Emirates or A6-EEO" aria-label="Flight number, airline or aircraft registration" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"></div>
@@ -301,7 +353,7 @@ const flightName = c => { const a = AIRLINES[c.slice(0, 3)]; return a ? `${a.nam
 /* ───────── Live data ─────────
    data.json holds every airliner adsb.lol can hear, refreshed by a scheduled GitHub Action. */
 const row = ([hex, callsign, type, lat, lon, alt, kt, track, oat, seen, reg = '', climb = 0, alarm = '', stops = '']) => ({ hex, callsign, type, lat, lon, alt: alt * .3048, kmh: kt * 1.852, track, oat, seen, reg, climb, alarm, stops });
-let sky = [], skyTime = 0, landed = {}, airports = null;
+let sky = [], aloft = [], places = [], skyTime = 0, landed = {}, airports = null;
 const grab = async name => { const res = await fetch(`${BASE}${name}?t=${Math.floor(Date.now() / 60000)}`, { signal: AbortSignal.timeout(20000) }); if (!res.ok) throw new Error(`${name} answered ${res.status}`); return res.json(); };
 const nations = new Intl.DisplayNames(['en'], { type: 'region' });
 function airport(icao) {
@@ -312,6 +364,11 @@ async function loadSky() {
   const [d, a] = await Promise.all([grab('data.json'), airports ?? grab('airports.json')]);
   airports = a; sky = d.flights.map(row); skyTime = d.time; landed = d.landed ?? {};
   for (const p of sky) p.leg = legOf(p, p.stops.split('-').map(airport).filter(Boolean));
+  /* not heard for so long that it should have landed by now: still searchable, but not drawn or counted as in the air */
+  const now = Date.now() / 1000; for (const p of sky) { const age = now - p.seen; p.aloft = age < 600 || (p.leg ? age / 3600 * p.kmh < km(p, p.leg.to) * 1.03 : age < 1800); }
+  aloft = sky.filter(p => p.aloft);
+  const busy = {}; for (const p of aloft) if (p.leg) for (const a of [p.leg.from, p.leg.to]) (busy[a.icao] ??= { ...a, count: 0 }).count++;
+  places = Object.values(busy).sort((a, b) => b.count - a.count);
 }
 
 const RAD = Math.PI / 180;
@@ -392,11 +449,24 @@ const leftAt = f => flight.t.minutes((1 - f) * flight.total);
 /* ───────── Interface ───────── */
 let place = 0, scrubbing = false, intro = false, revealedAt = 0, since = 0, glide = null, overview = false, lastKey = '';
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const asked = new URLSearchParams(location.search).get('flight')?.toUpperCase() ?? '';
+let hold = /^[A-Z0-9]{3,8}$/.test(asked);             // the link names a flight: wait for it instead of showing the Earth first
+/* panels the visitor has minimised, remembered on this device */
+let small = {}; try { small = JSON.parse(localStorage.getItem('panels')) ?? {}; } catch {}
+function minimise(name, on, focus) {
+  small[name] = on; try { localStorage.setItem('panels', JSON.stringify(small)); } catch {}
+  $('app').classList.toggle(`min-${name}`, on); $('headMin').setAttribute('aria-expanded', !small.head); $('headMin').title = small.head ? 'Show more' : 'Minimise';
+  if (focus) $(focus).focus({ preventScroll: true });
+}
+for (const n of ['finder', 'trip', 'head']) minimise(n, !!small[n]);
+$('headMin').addEventListener('click', () => minimise('head', !small.head));
+$('tripMin').addEventListener('click', () => minimise('trip', true, 'tripOpen')); $('tripOpen').addEventListener('click', () => minimise('trip', false, 'tripMin'));
+$('finderOpen').addEventListener('click', () => minimise('finder', false, 'close'));
 let show3d = null;                                    // takeoff or landing being played: { flown, seconds, state }
 let ground = null;                                    // the 3D world, once it has started
 function play(kind) {
   if (!flight || !ground) return;
-  intro = false; scrubbing = false; glide = null; overview = false; $('view').setAttribute('aria-pressed', false);
+  intro = false; scrubbing = false; glide = null; whole(false);
   const mine = show3d = { kind, flown: ground.fly(kind), seconds: 0, state: 'loading', since: performance.now() };
   $('scene').classList.remove('on'); lastKey = '';
   const wait = () => {                                // hold on the runway until the ground has loaded
@@ -410,7 +480,7 @@ $('takeoff').addEventListener('click', () => play('takeoff')); $('landing').addE
 const age = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 
 function paint() {
-  if (!flight) return;
+  if (!flight) return paintEarth();
   if (show3d) return paintShow();
   const p = place * 100, live = liveAt();
   $('done').style.width = `max(0px, calc(${p}% - 14px))`;
@@ -426,6 +496,7 @@ function paint() {
   $('lead').textContent = mins ? `${flight.to.city} in about` : `Landed in ${flight.to.city} about`;
   $('time').replaceChildren(...(mins ? [...(h ? [String(h), small('h')] : []), h ? String(m).padStart(2, '0') : String(m), small('m')] : [clock(flight.lands)]));
   $('time').classList.toggle('clock', !mins);
+  $('leadShort').textContent = mins ? `${flight.to.city} in ${h ? `${h} h ` : ''}${m} min` : $('lead').textContent; $('miniText').textContent = `${flight.from.code} to ${flight.to.code}`;
   $('sub').textContent = scrubbing ? `Around ${clock(at)} your time` : (mins ? `Lands ${clock(flight.lands)} your time · ` : '') + `Seen ${age(heard)}`;
   const known = !scrubbing && mins > 0, high = Math.max(0, ground?.info().alt ?? flight.alt), n = x => Math.round(x).toLocaleString('en-US');
   $('speed').textContent = known ? `${n(flight.kmh)} km/h` : '–';
@@ -447,12 +518,36 @@ function paint() {
   const odd = scrubbing ? null : unusual(); $('notice').hidden = !odd; if (odd) { $('notice').textContent = odd[0]; $('notice').classList.toggle('bad', odd[1]); }
 }
 
+function paintEarth() {
+  const n = lit ? aloft.filter(p => lit.has(p.callsign)).length : aloft.length, key = ['earth', n, !!lit, failed, hold].join(); if (key === lastKey) return; lastKey = key;
+  $('lead').textContent = hold ? `Finding ${asked}` : lit ? 'Matching your search' : 'In the air right now'; $('app').classList.toggle('lit', !!lit); $('leadShort').textContent = hold ? $('lead').textContent : `${n.toLocaleString('en-US')} ${n === 1 ? 'flight' : 'flights'} ${lit ? 'found' : 'in the air'}`; $('time').classList.remove('clock'); $('notice').hidden = true;
+  $('time').replaceChildren(...(sky.length && !hold ? [n.toLocaleString('en-US'), Object.assign(document.createElement('small'), { textContent: n === 1 ? 'flight' : 'flights' })] : ['–']));
+  $('sub').textContent = hold ? '' : failed && !sky.length ? 'Flight positions did not load. Trying again soon.' : `Drag to explore. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane to follow it.`;
+  $('pillText').textContent = lit ? 'Clear search' : 'Search'; $('pill').setAttribute('aria-label', lit ? 'Clear search' : 'Search for a flight'); $('dot').hidden = true; $('chevron').style.display = 'none';
+}
+function visit(place, dist) {                         // an airport was clicked: go there and list what is flying around it
+  $('nearby').value = `${place.city} (${place.code})`; here = null;
+  if (desk.matches) setTab('near'); else if (dist < 400) { tab = 'near'; return openFinder(); }
+  if (dist > 130) ground.flyTo(place.lat, place.lon, 120);
+}
+function goHome() {
+  if (!flight) return;
+  const { lat, lon } = flight; choosing++; flight = null; show3d = null; scrubbing = false; glide = null; lastKey = ''; whole(false); mark();
+  $('app').classList.add('earth'); if (calm) $('scene').classList.remove('on'); ground?.explore(lat, lon); document.title = 'Flight tracker';
+  if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
+  $('scene').focus({ preventScroll: true });
+}
+function whole(on) { overview = on; $('view').setAttribute('aria-pressed', on); $('view').title = on ? 'Show plane' : 'Show whole route'; $('view').setAttribute('aria-label', $('view').title); }
+$('home').addEventListener('click', goHome);
+$('zoomIn').addEventListener('click', () => ground?.zoom(.45)); $('zoomOut').addEventListener('click', () => ground?.zoom(2.2));
+
 function paintShow() {
   const { kind, flown, seconds } = show3d, i = ground?.info() ?? {}, off = kind === 'takeoff', key = `${kind}${Math.round(seconds * 5)}${show3d.state}`;
   if (key === lastKey) return; lastKey = key;
   $('notice').hidden = true;
   const small = u => Object.assign(document.createElement('small'), { textContent: u }), up = Math.round((i.agl ?? 0) / (i.agl > 100 ? 10 : 1)) * (i.agl > 100 ? 10 : 1);
   $('lead').textContent = `${off ? 'Taking off from' : 'Landing in'} ${flown.place.city}`; $('time').classList.remove('clock');
+  $('leadShort').textContent = $('lead').textContent;
   const loading = show3d.state === 'loading'; $('time').replaceChildren(loading ? '–' : up.toLocaleString('en-US'), small('m up'));
   $('sub').textContent = loading ? 'Loading the airport' : `${flown.run.name ? `Runway ${flown.run.name} · ` : ''}Simulated with typical speeds`;
   $('speed').textContent = loading ? '–' : `${Math.round(i.speed ?? 0)} km/h`; $('alt').textContent = loading ? '–' : `${Math.round(i.alt ?? 0).toLocaleString('en-US')} m`;
@@ -467,6 +562,7 @@ $('scrub').addEventListener('change', e => { if (e.target.value <= 4) play('take
 $('scrub').addEventListener('input', e => { intro = false; if (show3d) { show3d = null; $('scene').classList.add('on'); } scrubbing = true; glide = null; place = e.target.value / 1000; });
 $('pill').addEventListener('click', () => {
   if (show3d) return stopShow();
+  if (!flight && lit) { for (const id of ['query', 'from', 'to', 'nearby']) $(id).value = ''; here = null; return setTab('flight'); }
   if (!scrubbing) return openFinder();
   scrubbing = false;
   if (!calm) glide = { from: place, start: performance.now() };
@@ -474,9 +570,7 @@ $('pill').addEventListener('click', () => {
 });
 $('view').addEventListener('click', () => {
   if (show3d) stopShow();
-  overview = !overview;
-  $('view').setAttribute('aria-pressed', overview);
-  $('view').title = overview ? 'Show plane' : 'Show whole route'; $('view').setAttribute('aria-label', $('view').title);
+  whole(!overview);
 });
 let toastTimer;
 function toast(text, ms = 2400) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms); }
@@ -555,10 +649,10 @@ function feature() {                                  // long-haul jets from dif
   featured = sky.filter(p => p.leg && JUMBOS.has(p.type) && AIRLINES[p.callsign.slice(0, 3)] && /^\D{3}\d{1,4}$/.test(p.callsign) && p.alt > 8500 && now - p.seen < 5400)
     .map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]).filter(p => (seen[p.callsign.slice(0, 3)] = (seen[p.callsign.slice(0, 3)] ?? 0) + 1) < 3);
 }
-let tab = 'flight', failed = false;
+let tab = 'flight', failed = false, lit = null;      // lit: call signs that match the search, to pick out on the globe
 const desk = matchMedia('(min-width: 1024px) and (min-height: 560px)');   // on computers the finder is a panel that stays open
 function dock() {
-  $('finder').close(); if (!desk.matches) return;
+  $('finder').close(); $('close').title = desk.matches ? 'Minimise' : 'Close'; $('close').setAttribute('aria-label', desk.matches ? 'Minimise search' : 'Close'); if (!desk.matches) return;
   const had = document.activeElement; fillPlaces(); setTab(tab); $('finder').show();
   if (document.activeElement !== had) document.activeElement.blur();      // opening the panel should not take the keyboard
 }
@@ -580,14 +674,17 @@ function tripRow(t) {
 }
 function list() {
   let found = [], note = failed ? 'Flight positions did not load.' : 'Loading the flights in the air now.', rows = null;
-  if (sky.length && tab === 'flight') { found = matches($('query').value); note = !$('query').value.trim() ? `${sky.length.toLocaleString('en-US')} flights in the air. Some long ones:` : found.length ? `${count(found.length)} in the air` : 'Not in the air right now, or out of range of the receivers. Check the number, or try the Route tab.'; }
+  if (sky.length && tab === 'flight') { found = matches($('query').value); note = !$('query').value.trim() ? `${aloft.length.toLocaleString('en-US')} flights in the air. Some long ones:` : found.length ? `${count(found.length)} in the air` : 'Not in the air right now, or out of range of the receivers. Check the number, or try the Route tab.'; }
   if (sky.length && tab === 'route') {
     const { flights, a, b } = between($('from').value, $('to').value); found = flights;
     const lost = [a && !a.size && $('from').value, b && !b.size && $('to').value].filter(Boolean);
     note = !a && !b ? 'Enter one or both. Cities, airport codes and countries all work.' : lost.length ? `No airport found for “${lost[0].trim()}”.` : flights.length ? `${count(flights.length)} in the air, next to land first` : 'No flights on this route are in the air right now.';
   }
   if (sky.length && tab === 'near') { const r = around(); found = r.flights; note = r.none ? `No airport found for “${$('nearby').value.trim()}”.` : !$('nearby').value.trim() && !here ? 'See what is flying within 250 km of any city.' : found.length ? `${count(found.length)} within 250 km, nearest first` : 'Nothing within 250 km right now.'; }
+  const up = found.filter(p => p.aloft); if (up.length && up.length < found.length) { note = note.replace(count(found.length).split(' ')[0], up.length.toLocaleString('en-US')); found = up; }
   if (sky.length && tab === 'mine') { const saved = trips.get(); rows = saved.map(tripRow); note = saved.length ? 'Saved on this device only.' : 'Your boarding pass is read on this device and never uploaded. A PNR on its own cannot be looked up: airlines only show bookings on their own sites.'; }
+  const asking = { flight: ['query'], route: ['from', 'to'], near: ['nearby'], mine: [] }[tab].some(id => $(id).value.trim()) || (tab === 'near' && here);
+  lit = asking && found.length ? new Set(found.map(p => p.callsign)) : null;
   $('note').textContent = note;
   $('results').replaceChildren(...rows ?? found.slice(0, 60).map(p => flightRow(p, p.far === undefined ? undefined : `${Math.round(p.far)} km away`)));
   mark();
@@ -602,11 +699,11 @@ function fillPlaces() {
   if (!$('places').children.length && airports) $('places').append(...Object.values(airports).filter(a => a[0]).sort((a, b) => a[1].localeCompare(b[1])).map(a => Object.assign(document.createElement('option'), { value: `${a[1]} (${a[0]})` })));
 }
 function openFinder() {
-  if (desk.matches) { const field = document.querySelector('.fields:not([hidden]) input:not([type=file])'); field.focus(); field.select(); return; }
+  if (desk.matches) { minimise('finder', false); const field = document.querySelector('.fields:not([hidden]) input:not([type=file])'); field.focus(); field.select(); return; }
   fillPlaces(); $('query').value = ''; setTab(tab); $('finder').showModal(); $('results').scrollTop = 0;
 }
 for (const id of ['query', 'from', 'to', 'nearby']) $(id).addEventListener('input', list);
-$('close').addEventListener('click', () => $('finder').close());
+$('close').addEventListener('click', () => { if (desk.matches) minimise('finder', true, 'finderOpen'); else $('finder').close(); });
 $('credits').addEventListener('click', () => { if (!desk.matches) $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
 for (const id of ['finder', 'about']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
 $('search').addEventListener('submit', e => {
@@ -624,37 +721,26 @@ async function choose(p, button) {
   try { route = await routeFor(p); } catch (err) { console.error(err); text = 'The route service did not answer. Try again in a moment.'; }
   button?.removeAttribute('aria-busy');
   if (mine !== choosing) return;
-  if (!route) { $('note').textContent = text; if (button) button.disabled = true; return; }
+  if (!route) { if (!button) toast(text, 4000); $('note').textContent = text; if (button) button.disabled = true; return; }
   show(p, route); if (!desk.matches) $('finder').close();
 }
 function show(p, route) {
+  const dive = !flight && !hold && !calm && $('scene').classList.contains('on');   // from the globe the camera flies down to the plane
   track(p, route); mark();
-  scrubbing = false; glide = null; show3d = null; overview = false; $('view').setAttribute('aria-pressed', false); place = liveAt(); revealedAt = 0; since = performance.now();
-  $('scene').classList.remove('on');
+  scrubbing = false; glide = null; show3d = null; hold = false; lastKey = ''; whole(false); $('app').classList.remove('earth', 'near'); place = liveAt(); revealedAt = 0; since = performance.now();
+  if (!dive) $('scene').classList.remove('on');
   document.title = `${flight.label} ${flight.from.city} to ${flight.to.city}`;
   if (location.protocol !== 'file:') history.replaceState(null, '', `?flight=${flight.callsign}`);
 }
 async function start() {
-  try { await loadSky(); } catch (err) { console.error(err); failed = true; list(); $('lead').textContent = 'Flight positions did not load'; $('sub').textContent = 'Check your connection, then reload the page.'; $('stage').classList.remove('day'); return; }
+  try { await loadSky(); } catch (err) { console.error(err); failed = true; hold = false; list(); return; }
   feature(); if (desk.matches) { fillPlaces(); list(); }
-  const asked = new URLSearchParams(location.search).get('flight')?.toUpperCase() ?? '';
-  if (/^[A-Z0-9]{3,8}$/.test(asked)) {
+  if (hold) {
     const p = matches(asked).find(x => x.callsign === asked || x.callsign === BY_IATA[asked.slice(0, 2)] + asked.slice(2));
     try { const r = p && await routeFor(p); if (r) return show(p, r); } catch (err) { console.error(err); }
-    toast(`${asked} is not in the air right now, so here is another flight`, 6000);
+    toast(`${asked} is not in the air right now, or its route is not on file`, 6000); hold = false;
+    if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
   }
-  for (const t of trips.get()) {                      // your own flight first, if it is flying
-    const p = tripFlight(t), days = t.date ? Math.abs(Date.now() - new Date(t.date + 'T12:00')) / 864e5 : 0;
-    try { const r = p && days < 2 && await routeFor(p); if (r) return show(p, r); } catch (err) { console.error(err); }
-  }
-  /* otherwise a long flight in daylight, where there is the most to see */
-  const sun = await worldModule.then(m => { const at = m.skyAt(Date.now()).sun.at; return p => m.onGlobe(p.lat, p.lon).dot(at); }).catch(() => () => 0);
-  for (const p of [...featured].sort((a, b) => (sun(b) > .2) - (sun(a) > .2)).slice(0, 12)) {
-    let r = null; try { r = await routeFor(p); } catch (err) { console.error(err); break; }
-    if (flight) return;
-    if (r && p.kmh > 500 && km(p, r.to) > 900 && km(p, r.from) > 300) return show(p, r);
-  }
-  $('lead').textContent = 'Choose a flight'; $('stage').classList.remove('day'); $('pillText').textContent = 'Search'; openFinder();
 }
 /* The backend (see backend/) follows the flight on screen, every 15 seconds while its daily allowance is healthy. Until it has a key, positions come from the published file. */
 const LIVE = 'https://flight-tracker-live.pages.dev';
@@ -680,7 +766,7 @@ function renew(p, force) {
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pull(); refresh(); } });
 async function refresh() {                            // pick up new positions while the page is open
   if (document.hidden) return;
-  try { await loadSky(); } catch (err) { console.warn(err); return; }
+  try { await loadSky(); failed = false; } catch (err) { console.warn(err); return; }
   featured = featured.map(p => sky.find(x => x.hex === p.hex && x.callsign === p.callsign)).filter(Boolean); if (featured.length < 8) feature();
   if (desk.matches && tab !== 'mine' && !$('results').contains(document.activeElement)) { const at = $('results').scrollTop; list(); $('results').scrollTop = at; }
   const p = flight && sky.find(x => x.hex === flight.hex && x.callsign === flight.callsign);
@@ -702,27 +788,40 @@ function tick(now) {
   paint();
 }
 
+const labels = [];
+function showNames(named) {
+  while (labels.length < named.length) { const el = document.createElement('span'); el.className = 'name'; $('names').append(el); labels.push(el); }
+  labels.forEach((el, k) => { const n = named[k], at = n?.spot; el.style.display = at ? '' : 'none'; if (!at) return; if (el.textContent !== n.text) el.textContent = n.text; el.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`; });
+}
+
 /* ───────── Scene: world.js draws it, this passes in what to show ───────── */
 const worldModule = import(BASE + 'world.js');
 const view = {
-  get flight() { return flight; }, get f() { return clamp(place, 0, .9995); }, get overview() { return overview; }, get since() { return since; },
+  get flight() { return flight; }, get hold() { return hold; }, get sky() { return aloft; }, get lit() { return lit; }, get places() { return places; },
+  avoid: () => ['headMin', 'time', 'sub', 'finderOpen', 'pill', 'zoomIn', 'zoomOut'].map(id => $(id).getBoundingClientRect()).filter(b => b.width), get f() { return clamp(place, 0, .9995); }, get overview() { return overview; }, get since() { return since; },
   get show() { return show3d?.flown ?? null; }, get seconds() { return show3d?.seconds ?? 0; },
-  get ms() { return show3d ? (show3d.kind === 'takeoff' ? Date.now() + (leftNow() - leftAt(0)) * 60000 : Math.max(flight.lands, 0)) + show3d.seconds * 1000 : Date.now() + (leftNow() - leftAt(place)) * 60000; },
+  get ms() { return !flight ? Date.now() : show3d ? (show3d.kind === 'takeoff' ? Date.now() + (leftNow() - leftAt(0)) * 60000 : Math.max(flight.lands, 0)) + show3d.seconds * 1000 : Date.now() + (leftNow() - leftAt(place)) * 60000; },
   box() {                                             // the free space for the plane and the route: top, bottom, left, right
-    const b = $('app').getBoundingClientRect(), top = $('sub').getBoundingClientRect().bottom - b.top + 24, trip = $('trip').getBoundingClientRect();
-    if (b.height <= 500 && b.width >= 600) return [top, b.height - 24, 0, trip.left - b.left].map(Math.round);
-    return [top, trip.top - b.top - 40, desk.matches ? $('finder').getBoundingClientRect().right - b.left : 0, b.width].map(Math.round);
+    const b = $('app').getBoundingClientRect(), top = $(small.head ? 'headMin' : 'sub').getBoundingClientRect().bottom - b.top + 24, trip = $(small.trip ? 'tripOpen' : 'trip').getBoundingClientRect(), panel = desk.matches && !small.finder;
+    if (!flight) return (b.height <= 500 && b.width >= 600 ? [16, b.height - 16, 256, b.width] : [desk.matches && (b.width >= 1280 || !panel) ? 24 : top, b.height - 24, !panel ? 0 : b.width >= 1280 ? 456 : 392, b.width]).map(Math.round);
+    if (b.height <= 500 && b.width >= 600) return [top, b.height - 24, 0, small.trip ? b.width : trip.left - b.left].map(Math.round);
+    return [top, trip.top - b.top - 40, panel ? $('finder').getBoundingClientRect().right - b.left : 0, b.width].map(Math.round);
   }
 };
 dock(); start();
-worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app'), calm, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); } }); })
+worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app'), calm, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); }, onPick: p => choose(p), onPlace: visit }); })
   .catch(err => { console.error(err); $('stage').classList.remove('day'); toast('The 3D view could not start in this browser.', 6000); });
 (function loop(now) {
   tick(now);
   if (ground) {
-    const i = ground.draw(now, view), d = i.dest;
+    const i = ground.draw(now, view), d = i.dest, tip = i.earth && i.tip;
+    $('app').classList.toggle('near', !!i.earth && i.near); $('tip').style.opacity = tip ? 1 : 0; showNames(i.earth ? i.named : []);
+    if (tip) {
+      const p = tip.plane, box = $('tip'), name = flightName(p.callsign); if ($('tipName').textContent !== name) { $('tipName').textContent = name; $('tipWay').textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : TYPES[p.type]?.model ?? p.type; }
+      box.style.transform = `translate(${clamp(tip.at[0] - box.offsetWidth / 2, 8, $('app').clientWidth - box.offsetWidth - 8).toFixed(1)}px, ${(tip.at[1] + (tip.at[1] > 96 ? -box.offsetHeight - 16 : 24)).toFixed(1)}px)`;
+    }
     $('stage').classList.toggle('day', !!i.light && !i.wide); $('stage').classList.toggle('wide', !!i.wide || !i.light);
-    $('dest').classList.toggle('under', !!i.wide); $('dest').style.opacity = d && revealedAt && d[0] > 16 + (desk.matches ? 392 : 0) && d[0] < $('app').clientWidth - 40 ? 1 : 0;
+    $('dest').classList.toggle('under', !!i.wide); $('dest').style.opacity = d && revealedAt && d[0] > 16 + (desk.matches && !small.finder ? 392 : 0) && d[0] < $('app').clientWidth - 40 ? 1 : 0;
     if (d) $('dest').style.transform = `translate(${d[0].toFixed(1)}px, ${(d[1] - 12).toFixed(1)}px)`;
   }
   requestAnimationFrame(loop);
