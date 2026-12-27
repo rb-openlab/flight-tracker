@@ -20,9 +20,15 @@ Follow any airline flight in the air right now, from right behind the plane.
 - `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
 - Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
 
-## Live backend (not in use)
+## Live backend
 
-`backend/` is a small Cloudflare Pages worker meant to refresh the flight being followed every 15 seconds. It deploys and runs, but on 27 December 2026 no free source would serve it: adsb.fi blocks requests from Cloudflare, adsb.lol's daily limit was already used up on its shared addresses, and airplanes.live needs a key. With a source that allows it, change the address in `backend/public/_worker.js`, deploy, and put the result into `const LIVE` in `index.html`.
+`backend/` is a small Cloudflare Pages worker that refreshes the flight on screen as often as every 15 seconds, slowing down as its daily allowance runs low. It needs a free [adsb.lol key](https://www.adsb.lol/docs/open-data/free-adsb-api), kept as a secret on Cloudflare. Without one, the site uses the published file.
+
+    cd backend
+    npx wrangler pages secret put ADSB_KEY --project-name flight-tracker-live
+    npx wrangler pages deploy --branch main
+
+To host your own, put its address into `const LIVE` in `index.html` and your site's address into `ALLOWED` in `backend/public/_worker.js`.
 
 ## Run it locally
 

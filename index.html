@@ -630,18 +630,22 @@ async function start() {
   }
   $('lead').textContent = 'Choose a flight'; $('stage').classList.remove('day'); $('pillText').textContent = 'Search'; openFinder();
 }
-/* With a live backend (see backend/), the tracked flight is refreshed every 15 seconds. Without one, positions come from the published file. */
-const LIVE = '';
+/* The backend (see backend/) follows the flight on screen, every 15 seconds while its daily allowance is healthy. Until it has a key, positions come from the published file. */
+const LIVE = 'https://flight-tracker-live.pages.dev';
+let live = false, pulled = '', pullAt = 0;
+fetch(`${LIVE}/status`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).then(d => { live = d.live === true; pull(); }).catch(() => {});
 async function pull() {
-  if (!LIVE || !flight || document.hidden) return;
+  if (!live || !flight || document.hidden || (flight.hex === pulled && Date.now() < pullAt)) return;
+  const { hex, callsign } = flight; pulled = hex; pullAt = Date.now() + 60000;
   try {
-    const res = await fetch(`${LIVE}/flight/${flight.hex}`, { signal: AbortSignal.timeout(10000) }); if (!res.ok) throw new Error('Live backend answered ' + res.status);
-    const d = await res.json(); if (d.landed) landed[flight.callsign] = d.landed;
-    if (d.flight?.[0] === flight.hex && d.flight[1] === flight.callsign) renew(row([...d.flight, flight.stops]));
-    else if (d.landed) renew({ ...flight }, true);
+    const res = await fetch(`${LIVE}/flight/${hex}`, { signal: AbortSignal.timeout(10000) }), d = await res.json();
+    if (pulled === hex) pullAt = Date.now() + (d.next ?? 60) * 1000;
+    if (!res.ok) throw new Error(d.error); if (flight.hex !== hex || flight.callsign !== callsign) return;
+    if (d.landed) landed[callsign] = d.landed;
+    if (d.flight?.[1] === callsign) renew(row([...d.flight, flight.stops])); else if (d.landed) renew({ ...flight }, true);
   } catch (err) { console.warn(err); }
 }
-setInterval(pull, 15000);
+setInterval(pull, 3000);
 function renew(p, force) {
   if (!flight || !(force || p.seen > flight.seen)) return;
   const from = place, { from: a, to, label } = flight; track(p, { from: a, to, label });
