@@ -73,7 +73,7 @@ export function createDrive(id, body) {
   };
   /* a blow at a point (e, n from the centre) along a normal; pushes the car out and spends the energy. Returns the strength of the blow in m/s */
   D.hit = (ne, nn, re, rn, { bounce = .18, rub = .35, other = [0, 0], weight = Infinity } = {}) => {
-    const vel = () => [D.ve - other[0] + D.r * rn, D.vn - other[1] - D.r * re], [ve, vn] = vel(), into = ve * ne + vn * nn; if (into >= 0) return 0; const im = 1 / m + 1 / weight, cr = re * nn - rn * ne, j = -(1 + bounce) * into / (im + cr * cr / Iz), te = -nn, tn = ne, slip = ve * te + vn * tn, ct = re * tn - rn * te, jt = clamp(-slip / (im + ct * ct / Iz), -rub * j, rub * j); const pe = ne * j + te * jt, pn = nn * j + tn * jt; D.ve += pe / m; D.vn += pn / m; D.r -= (re * pn - rn * pe) / Iz; return -into;
+    const vel = () => [D.ve - other[0] + D.r * rn, D.vn - other[1] - D.r * re], [ve, vn] = vel(), into = ve * ne + vn * nn; if (into >= 0) return 0; const im = 1 / m + 1 / weight, cr = re * nn - rn * ne, j = -(1 + bounce) * into / (im + cr * cr / Iz), te = -nn, tn = ne, slip = ve * te + vn * tn, ct = re * tn - rn * te, jt = clamp(-slip / (im + ct * ct / Iz), -rub * j, rub * j); const pe = ne * j + te * jt, pn = nn * j + tn * jt; D.ve += pe / m; D.vn += pn / m; D.r -= (re * pn - rn * pe) / Iz; D.blow = [pe, pn]; return -into;
   };
   D.reset(); D.z = rest; return D;
 }
