@@ -19,17 +19,18 @@ function build({ x, y, data, fields, bytes }) {
   const spot = (px, py, m) => { const b = ball(TILE_LAT(y + py / E, 14), TILE_LON(x + px / E, 14)), k = R + m; return [b[0] * k - centre[0], b[1] * k - centre[1], b[2] * k - centre[2]]; };
   const each = (name, fn) => { const l = L[name]; for (let i = 0; l && i < l.length; i++) fn(l.feature(i), i); };
 
+  const tops = fields.find(f => f.tops)?.tops;
   /* buildings, in 16 blocks so that only those in view are drawn */
   const blocks = Array.from({ length: 16 }, () => ({ pos: [], lay: [], tint: [], wall: [], index: [] })), solid = [];
   each('building', (f, i) => {
     if (f.type !== 3 || f.properties.hide_3d) return;
-    const top = Math.max(3, f.properties.render_height ?? 6), low = f.properties.render_min_height ?? 0, seed = (Math.imul(i + 1 + x * 7919 + y * 104729, 2654435761) >>> 0) / 4294967296;
+    const told = Math.max(3, f.properties.render_height ?? 6), low = f.properties.render_min_height ?? 0, seed = (Math.imul(i + 1 + x * 7919 + y * 104729, 2654435761) >>> 0) / 4294967296;
     const c = new Color(), named = f.properties.colour?.toLowerCase();
     if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(named) || named in Color.NAMES) c.set(named).convertLinearToSRGB().lerp(PALE, .45); else c.setHSL(.07 + seed * .05, .05 + seed * .14, .62 + seed * .22).convertLinearToSRGB();
     const shapes = []; for (const r of f.loadGeometry().map(round).filter(r => r.length > 2)) { const s = Math.sign(ShapeUtils.area(r)); if (!shapes.length || s === shapes[0].sign) shapes.push({ sign: s, rings: [r] }); else shapes.at(-1).rings.push(r); }
     for (const { rings, sign } of shapes) {
       let cx = 0, cy = 0; for (const p of rings[0]) { cx += p.x / rings[0].length; cy += p.y / rings[0].length; } if (cx < 0 || cy < 0 || cx >= E || cy >= E) continue;     // drawn by the neighbouring tile
-      const B = blocks[(cy >> 10) * 4 + (cx >> 10)], g = high(cx, cy), start = B.pos.length / 3;
+      const top = (low <= 0 && tops?.[`${x}/${y}/${rings[0][0].x}/${rings[0][0].y}`]) || told, B = blocks[(cy >> 10) * 4 + (cx >> 10)], g = high(cx, cy), start = B.pos.length / 3;
       const put = (p, m, n, t, w) => { B.pos.push(...spot(p.x, p.y, m)); B.lay.push(...n); B.tint.push(c.r * t, c.g * t, c.b * t); B.wall.push(...w); };
       for (const r of rings) for (const q of r) put(q, g + top, mid, .82, [-1, 0, seed, top]);
       for (const t of ShapeUtils.triangulateShape(rings[0], rings.slice(1))) B.index.push(start + t[0], start + t[1], start + t[2]);
