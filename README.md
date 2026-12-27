@@ -18,9 +18,9 @@ It works on phones, tablets and computers. The search, the headline and the trip
 
 ## Games on the same Earth
 
-Two separate games that share nothing with the tracker page except the published flight positions, which the flight simulator can show as traffic.
+Two separate games on their own pages. The tracker's Games button opens them, and passes on what you are looking at: fly the flight you are following, walk in the city it is going to, or start from the place on screen. The flight simulator shows the published flight positions as traffic.
 
-- **[Fly the Earth](https://iirickyii.github.io/flight-tracker/games/fly/)**: a flight simulator with 2,775 aircraft types, sorted by what they are and what they can do, and 6,440 airports. Take off, land, or let the autopilot do it, with today's weather. Easy or realistic handling.
+- **[Fly the Earth](https://iirickyii.github.io/flight-tracker/games/fly/)**: a flight simulator with 2,775 aircraft types, sorted by what they are and what they can do, and 6,683 airports. Take off, land, or let the autopilot do it, with today's weather. Easy or realistic handling.
 - **[Walk the Earth](https://iirickyii.github.io/flight-tracker/games/walk/)**: make a person (head, hair, skin, body and clothes), then walk any street. Eat, sleep, take deliveries, and collect places in a passport.
 
 Both work with a keyboard, a touch screen or a gamepad. Distances, terrain, streets and building outlines are real and at full size. What is not: building fronts, trees, people and cars are made up, landmarks are only as detailed as OpenStreetMap has them, and most aircraft are built from their type's published size and layout, not modelled one by one. 302 types have their own figures; the rest use typical figures for their class. `node scripts/build-games.mjs` rebuilds the aircraft and airport lists.

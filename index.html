@@ -65,7 +65,8 @@ canvas.on { opacity: 1; }
   mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
 }
 
-.bar { display: flex; justify-content: space-between; align-items: center; }
+.bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.bar .pill { min-width: 0; } .bar .pill > svg, .bar .dot { flex: none; } #pillText { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .round { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; }
 .pill { height: 48px; border-radius: 24px; padding: 0 24px; display: flex; align-items: center; gap: 8px; font-weight: 500; }
 .pill:disabled { cursor: default; color: inherit; }
@@ -124,7 +125,7 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 .more { display: flex; gap: 8px; }
 .zoom { display: none; margin-left: auto; flex-direction: column; gap: 8px; }
 .earth .zoom { display: flex; }
-.earth .cards, .earth #home, .earth .more { display: none; }
+.earth .cards, .earth #home, .earth #view, .earth #share { display: none; }
 .earth .bar { justify-content: center; }
 .earth .shade { opacity: 0; }
 .earth.near .shade { opacity: 1; }
@@ -133,7 +134,7 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 .tip b { font-weight: 500; } .tip span { color: var(--ink-2); }
 .name { position: absolute; left: -4px; top: -12px; display: flex; align-items: center; gap: 8px; height: 24px; font-size: var(--t-label); font-weight: 500; white-space: nowrap; color: #fff; text-shadow: 0 0 4px rgba(5,8,28,.9), 0 1px 8px rgba(5,8,28,.8); pointer-events: none; }
 .name::before { content: ""; width: 8px; height: 8px; border-radius: 4px; background: #fff; box-shadow: 0 0 0 2px rgba(5,8,28,.7); }
-#names:has(~ #finder:modal) { visibility: hidden; }
+#names:has(~ :is(#finder, #games):modal) { visibility: hidden; }
 #scene:focus-visible { outline: 2px solid var(--ink); outline-offset: -4px; }
 /* Minimised panels */
 #headMin { display: flex; align-items: center; gap: 8px; max-width: 100%; border-radius: 8px; }
@@ -188,6 +189,15 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 .credit a, .credit button { color: inherit; text-decoration: underline; }
 #sources { flex: 1; overflow-y: auto; padding: 0 16px 24px; list-style: none; display: grid; gap: 16px; align-content: start; line-height: 24px; }
 #sources a { color: inherit; }
+#games { height: fit-content; max-height: 88dvh; padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+#games ul { list-style: none; padding: 0; overflow-y: auto; }
+#games li a { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 16px; border-radius: 16px; color: inherit; text-decoration: none; }
+#games li a:hover { background: var(--field); }
+#games li a:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+#games li svg { flex: none; }
+#games li span { min-width: 0; }
+#games b, #games small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#games b { font-weight: 500; } #games small { font-size: var(--t-label); color: var(--ink-2); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Tablets: details in one row, search as a centred window */
@@ -214,7 +224,7 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .bar { position: absolute; top: 24px; right: 24px; gap: 8px; }
   .bar #pill { order: -1; }
   .earth:not(.lit) #pill { display: none; }
-  .hero { padding: 0 0 0 8px; max-width: calc(100% - 256px); }
+  .hero { padding: 0 0 0 8px; max-width: calc(100% - 312px); }
   .toast { left: calc(var(--side) + 16px); }
   #finder { position: absolute; inset: 24px auto 24px 24px; margin: 0; width: 368px; height: auto; padding: 16px 16px 0; border-radius: 24px;
     background: color-mix(in srgb, var(--sheet) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--shadow); transition: background-color .4s, color .4s; }
@@ -225,6 +235,8 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .min-finder #finderOpen { display: grid; position: absolute; left: 24px; top: 24px; }
   .glass:is(button):hover { background: var(--sheet); }
 }
+@media (max-width: 430px) { .bar { gap: 4px; } .more { gap: 4px; } .app:not(.earth) .pill:not(.mini) { padding: 0 12px; } }
+@media (max-width: 389px) { #chevron { display: none; } }
 @media (max-width: 359px) { .pill { padding: 0 12px; } .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
 @media (max-height: 640px) and (max-width: 1023px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; animation: none !important; } }
@@ -254,6 +266,9 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
         </button>
         <button class="glass round" id="share" aria-label="Share flight" title="Share flight">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.500V4M8.500 7 12 3.500 15.500 7M8 10.500H6.500v9h11v-9H16"/></svg>
+        </button>
+        <button class="glass round" id="gamesOpen" type="button" aria-haspopup="dialog" aria-label="Games" title="Games">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h8a5 5 0 0 1 4.900 4l.9 4.500a2.300 2.300 0 0 1-4 2L15.500 15h-7l-2.300 2.500a2.300 2.300 0 0 1-4-2l.9-4.500A5 5 0 0 1 8 7zM8.500 9.500v3M7 11h3M15.500 10v.01M17 12v.01"/></svg>
         </button>
         </div>
       </div>
@@ -317,6 +332,10 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
     <p class="label" id="note" role="status"></p>
     <ul id="results"></ul>
     <p class="credit label">Positions from <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL). Times are estimates. Not for navigation. <button type="button" id="credits">All credits</button></p>
+  </dialog>
+  <dialog id="games" aria-label="Games">
+    <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Games on the same Earth</p><button class="round" id="closeGames" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
+    <ul id="gameList"></ul>
   </dialog>
   <dialog id="about" aria-label="Credits">
     <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Credits</p><button class="round" id="closeAbout" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
@@ -681,7 +700,7 @@ function dock() {
   if (document.activeElement !== had) document.activeElement.blur();      // opening the panel should not take the keyboard
 }
 desk.addEventListener('change', dock);
-addEventListener('keydown', e => { if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && !$('about').open) { e.preventDefault(); openFinder(); } });
+addEventListener('keydown', e => { if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && !$('about').open && !$('games').open) { e.preventDefault(); openFinder(); } });
 const mark = () => { for (const b of $('results').querySelectorAll('[data-flight]')) if (b.dataset.flight === flight?.callsign) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 const count = (n, word = 'flight') => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 function flightRow(p, note) {
@@ -729,7 +748,28 @@ function openFinder() {
 for (const id of ['query', 'from', 'to', 'nearby']) $(id).addEventListener('input', list);
 $('close').addEventListener('click', () => { if (desk.matches) minimise('finder', true, 'finderOpen'); else $('finder').close(); });
 $('credits').addEventListener('click', () => { if (!desk.matches) $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
-for (const id of ['finder', 'about']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
+/* The games are separate pages. These links only tell them what is on screen: the aircraft and route, or the place */
+const GAME_ICON = { fly: 'M12 3c-.8 0-1.400 1-1.400 2.200v4.300L3.500 14v1.800l7.100-2.200v4L8.500 19.200v1.300l3.500-.9 3.500.9v-1.300l-2.100-1.600v-4l7.100 2.200V14l-7.100-4.500V5.200C13.400 4 12.800 3 12 3z', walk: 'M13 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM9 21l2-5.500L9.500 13l1-5L7 10v3M10.500 8l2-.5 2 3 3 1M11 15.500l3 2 1 3.500' };
+function gameLinks() {
+  const out = [], add = (game, name, about, link = {}) => out.push({ game, name, about, url: `games/${game}/${Object.keys(link).length ? '?' + new URLSearchParams(link) : ''}` });
+  const spot = p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, walk = (name, about, place, city) => add('walk', name, about, { at: spot(place), ...(city && { city }) }), i = ground?.info();
+  if (flight) {
+    const type = flight.type ? { plane: flight.type } : {}, model = flight.type ? typeOf(flight.type).model : 'An airliner', off = flight.loose ? nearest(flight, 400) : flight.from;
+    if (off?.icao) add('fly', flight.loose ? 'Fly this aircraft' : 'Fly this flight', `${model}, ${flight.loose ? `from ${off.city}` : `${off.city} to ${flight.to.city}`}`, { ...type, from: off.icao, fromAt: spot(off), ...(flight.loose ? {} : { to: flight.to.icao, toAt: spot(flight.to) }), start: 'runway' });
+    if (!flight.loose) walk(`Walk in ${flight.to.city}`, 'See where this flight is going, on foot', flight.to, flight.to.city);
+  } else if (i?.earth && i.dist < 150 && Math.abs(i.lat) < 84) {
+    const off = nearest(i, 100); if (off) add('fly', `Fly from ${off.city}`, 'The nearest airport to this view', { from: off.icao, fromAt: spot(off), start: 'runway' });
+    walk('Walk here', 'Start in the middle of this view', i);
+  }
+  add('fly', 'Fly the Earth', 'Any aircraft, from any airport'); add('walk', 'Walk the Earth', 'Make your own person and explore on foot'); return out;
+}
+$('gamesOpen').addEventListener('click', () => {
+  $('gameList').replaceChildren(...gameLinks().map(g => { const li = document.createElement('li'), a = document.createElement('a'), t = document.createElement('span'); a.href = g.url; a.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${GAME_ICON[g.game]}"/></svg>`; t.append(Object.assign(document.createElement('b'), { textContent: g.name }), Object.assign(document.createElement('small'), { textContent: g.about })); a.append(t); li.append(a); return li; }));
+  if (!desk.matches && $('finder').open) $('finder').close(); $('games').showModal();
+});
+$('closeGames').addEventListener('click', () => $('games').close());
+addEventListener('pageshow', e => { if (e.persisted) $('games').close(); });      // coming back from a game with the browser's Back button
+for (const id of ['finder', 'about', 'games']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
 $('search').addEventListener('submit', e => {
   e.preventDefault();
   if (tab !== 'mine') return $('results').querySelector('button')?.click();
