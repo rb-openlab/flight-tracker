@@ -93,6 +93,7 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 .codes button:disabled svg { display: none; }
 .codes { font-size: var(--t-title); line-height: 32px; font-weight: 500; letter-spacing: -.02em; }
 .label { font-size: var(--t-label); line-height: 16px; color: var(--ink-2); }
+.loose :is(.codes, .track, .trip .ends.label), .loose #view { display: none; } .loose .trip .stats { margin-top: 0; padding-top: 0; border-top: 0; } .loose .trip { padding-top: 40px; align-content: center; }     /* no route on file: only what the plane itself reports */
 .track { position: relative; height: 32px; border-radius: 8px; }
 .track i { position: absolute; top: 14px; height: 4px; border-radius: 2px; }
 .track .done { left: 0; background: var(--accent); }
@@ -289,7 +290,7 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
       </dl>
       <dl class="glass tile">
         <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.750" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="5.500" cy="18" r="2"/><path d="M7.500 18h8a3.500 3.500 0 0 0 0-7h-7a3.500 3.500 0 0 1 0-7H13M16.500 2l3 2-3 2"/></svg>
-        <div><dt class="label">To go</dt><dd id="togo">–</dd></div>
+        <div><dt class="label" id="togoName">To go</dt><dd id="togo">–</dd></div>
       </dl>
     </div>
   </div>
@@ -321,6 +322,7 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
     <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Credits</p><button class="round" id="closeAbout" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
     <ul id="sources" class="label">
       <li>Live positions: <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a>, ODbL 1.0</li>
+      <li>Aircraft type names: <a href="https://github.com/wiedehopf/tar1090-db" target="_blank" rel="noopener">tar1090-db</a></li>
       <li>Routes and airports: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">Virtual Radar Server</a>, CC0, and <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a></li>
       <li>Runways: <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a>, public domain</li>
       <li>Satellite imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
@@ -348,11 +350,14 @@ const BY_IATA = {}; for (const [icao, a] of Object.entries(AIRLINES)) BY_IATA[a.
 const TYPES = Object.fromEntries(`A388 Airbus A380|A359 Airbus A350-900|A35K Airbus A350-1000|A332 Airbus A330-200|A333 Airbus A330-300|A338 Airbus A330-800|A339 Airbus A330-900|A342 Airbus A340-200|A343 Airbus A340-300|A345 Airbus A340-500|A346 Airbus A340-600|A306 Airbus A300|A310 Airbus A310|A318 Airbus A318|A319 Airbus A319|A320 Airbus A320|A321 Airbus A321|A19N Airbus A319neo|A20N Airbus A320neo|A21N Airbus A321neo|BCS1 Airbus A220-100|BCS3 Airbus A220-300|B77W Boeing 777-300ER|B77L Boeing 777-200LR|B772 Boeing 777-200|B773 Boeing 777-300|B779 Boeing 777-9|B788 Boeing 787-8|B789 Boeing 787-9|B78X Boeing 787-10|B744 Boeing 747-400|B748 Boeing 747-8|B762 Boeing 767-200|B763 Boeing 767-300|B764 Boeing 767-400|B712 Boeing 717|B733 Boeing 737-300|B734 Boeing 737-400|B735 Boeing 737-500|B736 Boeing 737-600|B737 Boeing 737-700|B738 Boeing 737-800|B739 Boeing 737-900|B37M Boeing 737 MAX 7|B38M Boeing 737 MAX 8|B39M Boeing 737 MAX 9|B3XM Boeing 737 MAX 10|B752 Boeing 757-200|B753 Boeing 757-300|E170 Embraer E170|E75L Embraer E175|E75S Embraer E175|E190 Embraer E190|E195 Embraer E195|E290 Embraer E190-E2|E295 Embraer E195-E2|CRJ7 Bombardier CRJ700|CRJ9 Bombardier CRJ900|CRJX Bombardier CRJ1000|AT72 ATR 72|AT75 ATR 72-500|AT76 ATR 72-600|DH8D De_Havilland Dash 8-400`
   .split('|').map(s => { const [code, maker, ...model] = s.split(' '); return [code, { maker: maker.replace('_', ' '), model: model.join(' ') }]; }));
 const PROPS = new Set(['AT72', 'AT75', 'AT76', 'DH8D']), JUMBOS = new Set(['A388', 'B77W', 'A359', 'A35K', 'B789', 'B78X', 'B748', 'A339', 'B77L']);
-const flightName = c => { const a = AIRLINES[c.slice(0, 3)]; return a ? `${a.name} ${c.slice(3)}` : c; };
+let kinds = {};                                       // names and classes of every type in the air, from the published file
+const typeOf = code => TYPES[code] ?? (kinds[code] ? { maker: tidy(kinds[code][0].split(' ')[0]), model: kinds[code][0].split(' ').slice(1).join(' ') || code } : { maker: 'Aircraft', model: code || 'Type not sent' });
+const tidy = s => s.length > 3 ? s[0] + s.slice(1).toLowerCase() : s;
+const flightName = c => { const a = /^[A-Z]{3}\d/.test(c) && AIRLINES[c.slice(0, 3)]; return a ? `${a.name} ${c.slice(3)}` : c; };
 
 /* ───────── Live data ─────────
-   data.json holds every airliner adsb.lol can hear, refreshed by a scheduled GitHub Action. */
-const row = ([hex, callsign, type, lat, lon, alt, kt, track, oat, seen, reg = '', climb = 0, alarm = '', stops = '']) => ({ hex, callsign, type, lat, lon, alt: alt * .3048, kmh: kt * 1.852, track, oat, seen, reg, climb, alarm, stops });
+   data.json holds every aircraft adsb.lol can hear, refreshed by a scheduled GitHub Action. */
+const row = ([hex, callsign, type, lat, lon, alt, kt, track, oat, seen, reg = '', climb = 0, alarm = '', stops = '']) => ({ hex, callsign, type, lat, lon, alt: alt * .3048, kmh: kt * 1.852, track, oat, seen, reg, climb, alarm, stops, kind: kinds[type]?.slice(1).join('') });
 let sky = [], aloft = [], places = [], skyTime = 0, landed = {}, airports = null;
 const grab = async name => { const res = await fetch(`${BASE}${name}?t=${Math.floor(Date.now() / 60000)}`, { signal: AbortSignal.timeout(20000) }); if (!res.ok) throw new Error(`${name} answered ${res.status}`); return res.json(); };
 const nations = new Intl.DisplayNames(['en'], { type: 'region' });
@@ -362,7 +367,7 @@ function airport(icao) {
 }
 async function loadSky() {
   const [d, a] = await Promise.all([grab('data.json'), airports ?? grab('airports.json')]);
-  airports = a; sky = d.flights.map(row); skyTime = d.time; landed = d.landed ?? {};
+  airports = a; kinds = d.kinds ?? {}; sky = d.flights.map(row); skyTime = d.time; landed = d.landed ?? {};
   for (const p of sky) p.leg = legOf(p, p.stops.split('-').map(airport).filter(Boolean));
   /* not heard for so long that it should have landed by now: still searchable, but not drawn or counted as in the air */
   const now = Date.now() / 1000; for (const p of sky) { const age = now - p.seen; p.aloft = age < 600 || (p.leg ? age / 3600 * p.kmh < km(p, p.leg.to) * 1.03 : age < 1800); }
@@ -392,21 +397,27 @@ function legOf(p, stops) {
 }
 const routes = new Map();
 async function routeFor(p) {
-  const known = AIRLINES[p.callsign.slice(0, 3)]; let leg = p.leg, label = known ? known.iata + p.callsign.slice(3) : p.callsign;
-  if (!leg) {                                         // not in the published list: ask adsbdb for this one flight
+  const airline = /^[A-Z]{3}\d/.test(p.callsign), known = airline && AIRLINES[p.callsign.slice(0, 3)]; let leg = p.leg, label = known ? known.iata + p.callsign.slice(3) : p.callsign;
+  if (!leg && airline) try {                          // not in the published list: ask adsbdb for this one flight
     if (!routes.has(p.callsign)) {
       const res = await fetch('https://api.adsbdb.com/v0/callsign/' + p.callsign, { signal: AbortSignal.timeout(12000) });
       if (!res.ok && res.status !== 404) throw new Error('Route lookup answered ' + res.status);
       routes.set(p.callsign, res.ok ? (await res.json()).response?.flightroute ?? null : null);
     }
-    const r = routes.get(p.callsign); if (!r) return null;
-    leg = legOf(p, [r.origin, r.midpoint, r.destination].filter(Boolean).map(a => airport(a.icao_code) ?? { icao: a.icao_code, code: a.iata_code || a.icao_code, city: a.municipality || a.name, lat: a.latitude, lon: a.longitude, elev: (a.elevation ?? 0) * .3048, runways: [] }));
-  }
-  return leg && { from: leg.from, to: leg.to, label };
+    const r = routes.get(p.callsign);
+    if (r) leg = legOf(p, [r.origin, r.midpoint, r.destination].filter(Boolean).map(a => airport(a.icao_code) ?? { icao: a.icao_code, code: a.iata_code || a.icao_code, city: a.municipality || a.name, lat: a.latitude, lon: a.longitude, elev: (a.elevation ?? 0) * .3048, runways: [] }));
+  } catch (err) { console.warn(err); }
+  return leg ? { from: leg.from, to: leg.to, label } : straight(p, label);
+}
+/* No route on file (most private planes): follow the plane itself, along the line it is flying */
+function straight(p, label) {
+  const point = (dist, turn) => { const a = dist / 6371, h = (p.track + turn) * RAD, la = p.lat * RAD, lat = Math.asin(Math.sin(la) * Math.cos(a) + Math.cos(la) * Math.sin(a) * Math.cos(h)); return { icao: '', code: '', city: '', lat: lat / RAD, lon: p.lon + Math.atan2(Math.sin(h) * Math.sin(a) * Math.cos(la), Math.cos(a) - Math.sin(la) * Math.sin(lat)) / RAD, elev: 0, runways: [] }; };
+  return { from: point(1500, 180), to: point(1500, 0), label, loose: true };
 }
 
 /* Time left: great circle plus 3%, at the current speed, slowing over the last 250 km */
-function timing(p, rest) {
+function timing(p, rest, loose) {
+  if (loose) { const v = Math.max(1, p.kmh); return { minutes: d => d / v * 60, distance: m => m / 60 * v }; }
   const c = p.alt > 6000 ? Math.max(350, p.kmh) : Math.max(p.kmh, PROPS.has(p.type) ? 480 : rest > 250 ? 780 : 500), slow = 250 * 1.03 / (.6 * c) * 60;
   return {
     minutes: d => d <= 250 ? d * 1.03 / (.6 * c) * 60 : slow + (d - 250) * 1.03 / c * 60,
@@ -415,8 +426,8 @@ function timing(p, rest) {
 }
 let flight = null, version = 0;
 function track(p, route) {
-  const flownKm = km(route.from, p), rest = km(p, route.to), t = timing(p, rest);
-  flight = { ...p, ...route, flownKm, total: flownKm + rest, t, lands: p.seen * 1000 + t.minutes(rest) * 60000, version: ++version };
+  const flownKm = km(route.from, p), rest = km(p, route.to), t = timing(p, rest, route.loose);
+  flight = { loose: false, ...p, ...route, flownKm, total: flownKm + rest, t, lands: p.seen * 1000 + t.minutes(rest) * 60000, version: ++version };
   const down = landed[p.callsign]; if (down && down[2] >= p.seen && km({ lat: down[0], lon: down[1] }, route.to) < 15) flight.lands = Math.min(flight.lands, down[2] * 1000);
   firstEta[p.callsign] ??= flight.lands;
 }
@@ -429,11 +440,11 @@ function unusual() {
   if (p.alarm === 'emergency') return ['The crew has declared an emergency (squawk 7700)', true];
   if (p.alarm === 'radio') return ['The crew is signalling a radio failure (squawk 7600)', true];
   if (down && down[2] >= p.seen) {
-    const at = { lat: down[0], lon: down[1] }; if (km(at, p.to) < 15) return [`On the ground in ${p.to.city}`, false];
+    const at = { lat: down[0], lon: down[1] }; if (p.loose) { const a = nearest(at, 12); return [a ? `On the ground in ${a.city}` : 'On the ground', false]; } if (km(at, p.to) < 15) return [`On the ground in ${p.to.city}`, false];
     if (km(at, p.from) < 15) return [`Back on the ground in ${p.from.city}`, true];
-    let best = null; for (const icao in airports) { const a = airport(icao), d = km(at, a); if (d < 12 && (!best || d < best[0])) best = [d, a]; }
-    return [best ? `Landed in ${best[1].city} instead of ${p.to.city}` : `On the ground away from ${p.to.city}`, true];
+    const best = nearest(at, 12); return [best ? `Landed in ${best.city} instead of ${p.to.city}` : `On the ground away from ${p.to.city}`, true];
   }
+  if (p.loose) return heard > 1200 ? [`No signal for ${Math.round(heard / 60)} min. Position is estimated`, false] : null;
   if (heard > 1200) return p.alt > 7500 && rest > 150 ? [`No signal for ${Math.round(heard / 60)} min, often normal over oceans. Position is estimated`, false] : ['Signal lost near the ground. It may have landed', false];
   if (rest > 250 && gone > 250 && away > 100) return [`Flying away from ${p.to.city}. It may be diverting`, true];
   if (rest > 450 && gone > 300 && p.climb < -900 && p.alt < 8500) return ['Descending early. It may be diverting', true];
@@ -442,7 +453,8 @@ function unusual() {
   if (Math.abs(shift) >= 5) return [`Now ${Math.abs(shift)} min ${shift > 0 ? 'later' : 'earlier'} than first estimated`, false];
   return null;
 }
-const leftNow = () => Math.max(0, (flight.lands - Date.now()) / 60000);            // minutes to landing
+function nearest(at, reach) { let best = null; for (const icao in airports) { const a = airport(icao), d = km(at, a); if (d < reach) { reach = d; best = a; } } return best; }
+const leftNow = () => Math.max(0, (flight.lands - (flight.loose ? Math.min(Date.now(), flight.seen * 1000 + 1800000) : Date.now())) / 60000);            // minutes to landing
 const liveAt = () => 1 - flight.t.distance(leftNow()) / flight.total;              // share of the distance flown
 const leftAt = f => flight.t.minutes((1 - f) * flight.total);
 
@@ -482,6 +494,7 @@ const age = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago
 function paint() {
   if (!flight) return paintEarth();
   if (show3d) return paintShow();
+  if (flight.loose) return paintLoose();
   const p = place * 100, live = liveAt();
   $('done').style.width = `max(0px, calc(${p}% - 14px))`;
   $('left').style.width = `max(0px, calc(${100 - p}% - 14px))`;
@@ -501,9 +514,9 @@ function paint() {
   const known = !scrubbing && mins > 0, high = Math.max(0, ground?.info().alt ?? flight.alt), n = x => Math.round(x).toLocaleString('en-US');
   $('speed').textContent = known ? `${n(flight.kmh)} km/h` : '–';
   $('alt').textContent = known || (scrubbing && ground) ? `${n(Math.round(high / 10) * 10)} m` : '–';
-  $('thirdName').textContent = flight.oat === null ? 'Heading' : 'Outside';
+  $('togoName').textContent = 'To go'; $('thirdName').textContent = flight.oat === null ? 'Heading' : 'Outside';
   $('third').textContent = !known ? '–' : flight.oat === null ? `${flight.track}°` : `${String(flight.oat).replace('-', '−')}°C`;
-  $('maker').textContent = TYPES[flight.type]?.maker ?? 'Aircraft'; $('model').textContent = TYPES[flight.type]?.model ?? flight.type;
+  $('maker').textContent = typeOf(flight.type).maker; $('model').textContent = typeOf(flight.type).model;
   $('togo').textContent = `${distance.toLocaleString('en-US')} km`;
   $('fromCode').textContent = flight.from.code; $('toCode').textContent = $('destCode').textContent = flight.to.code;
   $('fromCity').textContent = flight.from.city; $('toCity').textContent = flight.to.city;
@@ -516,6 +529,17 @@ function paint() {
   $('dot').hidden = scrubbing; $('chevron').style.display = scrubbing || desk.matches ? 'none' : '';
   $('dot').classList.toggle('old', heard > 900);
   const odd = scrubbing ? null : unusual(); $('notice').hidden = !odd; if (odd) { $('notice').textContent = odd[0]; $('notice').classList.toggle('bad', odd[1]); }
+}
+
+function paintLoose() {
+  const heard = Math.max(0, Date.now() / 1000 - flight.seen), key = ['loose', flight.version, age(heard)].join(); if (key === lastKey) return; lastKey = key;
+  const n = x => Math.round(x).toLocaleString('en-US'), near = nearest(flight, 250), up = n(Math.round(flight.alt / 10) * 10), type = typeOf(flight.type);
+  $('lead').textContent = near ? `Flying near ${near.city}` : 'Flying'; $('time').classList.remove('clock'); $('time').replaceChildren(up, Object.assign(document.createElement('small'), { textContent: 'm up' }));
+  $('leadShort').textContent = `${$('lead').textContent}, ${up} m up`; $('miniText').textContent = `${n(flight.kmh)} km/h`; $('sub').textContent = `Seen ${age(heard)} · No route on file`;
+  $('speed').textContent = `${n(flight.kmh)} km/h`; $('alt').textContent = `${up} m`; $('thirdName').textContent = 'Heading'; $('third').textContent = `${flight.track}°`;
+  $('maker').textContent = type.maker; $('model').textContent = type.model; $('togoName').textContent = 'Registration'; $('togo').textContent = flight.reg || '–';
+  $('pillText').textContent = flight.label; $('pill').setAttribute('aria-label', `${flight.label}. Choose another flight`); $('dot').hidden = false; $('dot').classList.toggle('old', heard > 900); $('chevron').style.display = desk.matches ? 'none' : '';
+  const odd = unusual(); $('notice').hidden = !odd; if (odd) { $('notice').textContent = odd[0]; $('notice').classList.toggle('bad', odd[1]); }
 }
 
 function paintEarth() {
@@ -533,7 +557,7 @@ function visit(place, dist) {                         // an airport was clicked:
 function goHome() {
   if (!flight) return;
   const { lat, lon } = flight; choosing++; flight = null; show3d = null; scrubbing = false; glide = null; lastKey = ''; whole(false); mark();
-  $('app').classList.add('earth'); if (calm) $('scene').classList.remove('on'); ground?.explore(lat, lon); document.title = 'Flight tracker';
+  $('app').classList.add('earth'); $('app').classList.remove('loose'); if (calm) $('scene').classList.remove('on'); ground?.explore(lat, lon); document.title = 'Flight tracker';
   if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
   $('scene').focus({ preventScroll: true });
 }
@@ -576,7 +600,7 @@ let toastTimer;
 function toast(text, ms = 2400) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms); }
 $('share').addEventListener('click', async () => {
   if (!flight) return;
-  const url = `${BASE}?flight=${flight.callsign}`, text = `${flight.label}, ${flight.from.city} to ${flight.to.city}. Lands about ${clock(flight.lands)} my time.`;
+  const url = `${BASE}?flight=${flight.callsign}`, text = flight.loose ? `${flight.label}, ${typeOf(flight.type).model}, live in 3D.` : `${flight.label}, ${flight.from.city} to ${flight.to.city}. Lands about ${clock(flight.lands)} my time.`;
   try {
     if (navigator.share) await navigator.share({ title: `Flight ${flight.label}`, text, url });
     else { await navigator.clipboard.writeText(`${text} ${url}`); toast('Link copied'); }
@@ -662,7 +686,7 @@ const mark = () => { for (const b of $('results').querySelectorAll('[data-flight
 const count = (n, word = 'flight') => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 function flightRow(p, note) {
   const li = document.createElement('li'), b = document.createElement('button'), left = document.createElement('span'), name = document.createElement('b'), way = document.createElement('small'), info = document.createElement('span');
-  name.textContent = flightName(p.callsign); way.textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : p.reg ? `Aircraft ${p.reg}` : 'Route not on file'; info.textContent = note ?? TYPES[p.type]?.model ?? p.type; info.className = 'label';
+  name.textContent = flightName(p.callsign); way.textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : p.reg ? `Aircraft ${p.reg}` : 'Route not on file'; info.textContent = note ?? typeOf(p.type).model; info.className = 'label';
   left.append(name, way); b.type = 'button'; b.dataset.flight = p.callsign; b.append(left, info); b.addEventListener('click', () => choose(p, b)); li.append(b); return li;
 }
 function tripRow(t) {
@@ -717,19 +741,17 @@ let choosing = 0;
 async function choose(p, button) {
   const mine = ++choosing;
   button?.setAttribute('aria-busy', 'true');
-  let route = null, text = `There is no matching route on file for ${flightName(p.callsign)}. Try another flight.`;
-  try { route = await routeFor(p); } catch (err) { console.error(err); text = 'The route service did not answer. Try again in a moment.'; }
+  const route = await routeFor(p);
   button?.removeAttribute('aria-busy');
   if (mine !== choosing) return;
-  if (!route) { if (!button) toast(text, 4000); $('note').textContent = text; if (button) button.disabled = true; return; }
   show(p, route); if (!desk.matches) $('finder').close();
 }
 function show(p, route) {
   const dive = !flight && !hold && !calm && $('scene').classList.contains('on');   // from the globe the camera flies down to the plane
   track(p, route); mark();
-  scrubbing = false; glide = null; show3d = null; hold = false; lastKey = ''; whole(false); $('app').classList.remove('earth', 'near'); place = liveAt(); revealedAt = 0; since = performance.now();
+  scrubbing = false; glide = null; show3d = null; hold = false; lastKey = ''; whole(false); $('app').classList.remove('earth', 'near'); $('app').classList.toggle('loose', !!route.loose); place = liveAt(); revealedAt = 0; since = performance.now();
   if (!dive) $('scene').classList.remove('on');
-  document.title = `${flight.label} ${flight.from.city} to ${flight.to.city}`;
+  document.title = flight.loose ? `${flight.label} live` : `${flight.label} ${flight.from.city} to ${flight.to.city}`;
   if (location.protocol !== 'file:') history.replaceState(null, '', `?flight=${flight.callsign}`);
 }
 async function start() {
@@ -737,8 +759,8 @@ async function start() {
   feature(); if (desk.matches) { fillPlaces(); list(); }
   if (hold) {
     const p = matches(asked).find(x => x.callsign === asked || x.callsign === BY_IATA[asked.slice(0, 2)] + asked.slice(2));
-    try { const r = p && await routeFor(p); if (r) return show(p, r); } catch (err) { console.error(err); }
-    toast(`${asked} is not in the air right now, or its route is not on file`, 6000); hold = false;
+    if (p) return show(p, await routeFor(p));
+    toast(`${asked} is not in the air right now, or out of range of the receivers`, 6000); hold = false;
     if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
   }
 }
@@ -760,7 +782,7 @@ async function pull() {
 setInterval(pull, 3000);
 function renew(p, force) {
   if (!flight || !(force || p.seen > flight.seen)) return;
-  const from = place, { from: a, to, label } = flight; track(p, { from: a, to, label });
+  const from = place, { from: a, to, label, loose } = flight; track(p, loose ? straight(p, label) : { from: a, to, label });
   if (!scrubbing && !show3d && !calm) glide = { from, start: performance.now() };
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) { pull(); refresh(); } });
@@ -817,7 +839,7 @@ worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app
     const i = ground.draw(now, view), d = i.dest, tip = i.earth && i.tip;
     $('app').classList.toggle('near', !!i.earth && i.near); $('tip').style.opacity = tip ? 1 : 0; showNames(i.earth ? i.named : []);
     if (tip) {
-      const p = tip.plane, box = $('tip'), name = flightName(p.callsign); if ($('tipName').textContent !== name) { $('tipName').textContent = name; $('tipWay').textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : TYPES[p.type]?.model ?? p.type; }
+      const p = tip.plane, box = $('tip'), name = flightName(p.callsign); if ($('tipName').textContent !== name) { $('tipName').textContent = name; $('tipWay').textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : typeOf(p.type).model; }
       box.style.transform = `translate(${clamp(tip.at[0] - box.offsetWidth / 2, 8, $('app').clientWidth - box.offsetWidth - 8).toFixed(1)}px, ${(tip.at[1] + (tip.at[1] > 96 ? -box.offsetHeight - 16 : 24)).toFixed(1)}px)`;
     }
     $('stage').classList.toggle('day', !!i.light && !i.wide); $('stage').classList.toggle('wide', !!i.wide || !i.light);

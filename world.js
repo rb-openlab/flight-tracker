@@ -75,6 +75,15 @@ function sample(data, u, v) {                                 // bilinear, u and
 const FLEET = 'https://cdn.jsdelivr.net/gh/Flightradar24/fr24-3d-models@dd53267690c6a4ecbb290a3acf0284333a5d68a9/models/';
 const MODEL = Object.fromEntries(`a318 A318|a319 A319 A19N|a320 A320 A20N|a321 A321 A21N|a332 A332 A338 A310 A306|a333 A333 A339|a343 A342 A343|a346 A345 A346|a359 A359 A35K|a380 A388|b736 B736 B735|b737 B737 B37M B733 B712|b738 B738 B38M B734|b739 B739 B39M B3XM|b744 B744|b748 B748|b752 B752|b753 B753|b762 B762|b763 B763|b764 B764|b772 B772 B77L|b773 B773 B77W B779|b788 B788|b789 B789 B78X|cs100 BCS1|cs300 BCS3|crj700 CRJ7|crj900 CRJ9 CRJX|e170 E170 E75L E75S|e190 E190 E195 E290 E295|q400 DH8D|atr42 AT72 AT75 AT76`.split('|').flatMap(s => { const [m, ...t] = s.split(' '); return t.map(x => [x, m]); }));
 
+/* the nearest shape for types without a model of their own, from their class: L2J is a landplane with 2 jets, then its weight L, M or H */
+function similar(kind = '') {
+  const [body, n, engine] = kind, heavy = kind.endsWith('H');
+  if (body === 'H' || body === 'G' || body === 'T') return 'heli';
+  if (engine === 'J') return heavy ? (n === '4' ? 'a343' : 'b763') : n === '4' ? 'bae146' : 'citation';
+  if (engine === 'T') return n === '1' || kind.endsWith('L') ? 'pa28' : 'atr42';
+  return engine === 'P' || engine === 'E' ? 'pa28' : kind ? 'ask21' : 'a320';
+}
+
 /* ───────── World ───────── */
 export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, onPlace }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -145,7 +154,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
       float middle = smoothstep(1., 5., high) * (1. - smoothstep(250., 1800., high));                          // the light map is coarse up close: let streets and fields in the photo shape it
       glow *= mix(1., .10 + .62 * smoothstep(.16, .58, dot(land, vec3(.34, .33, .33))), middle); glow *= 1. - .8 * water * middle;
       float street = mix(1., .35 + 1.1 * smoothstep(.55, .9, noise(u * width * 14.)), close * .8);
-      black += (vec3(1., .66, .32) * glow * 1.15 + vec3(1., .9, .7) * glow * glow * .6) * street * mix(1., .4, close);
+      black += (vec3(1., .66, .32) * glow * 1.15 + vec3(1., .9, .7) * glow * glow * .6) * mix(1., .62, smoothstep(300., 2500., high)) * street * mix(1., .4, close);
       gl_FragColor = vec4(air(mix(black, lit, day), up, dir, dist), 1.);
     }`;
   const toWorld = { value: new THREE.Matrix3() }, common = { ...S, toWorld };
@@ -441,7 +450,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     }));
     return model;
   }
-  function fitPlane(model) {
+  function fitPlane(model, name) {
     const box = new THREE.Box3().setFromObject(model), size = box.getSize(V()), mid = box.getCenter(V());
     model.position.set(-mid.x, -mid.y, -mid.z); span = size.x; length = size.z;
     airframe.clear(); airframe.add(model); model.traverse(m => { if (m.isMesh) { m.castShadow = true; m.receiveShadow = true; } });
@@ -451,11 +460,14 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
       const strut = new THREE.Mesh(new THREE.CylinderGeometry(wheel * .3, wheel * .3, leg + size.y * .22, 12), metal); strut.position.set(x, bottom + wheel + (leg + size.y * .22) / 2, z); gear.add(strut);
       for (let k = 0; k < n; k++) for (const e of [-1, 1]) { const w = new THREE.Mesh(new THREE.CylinderGeometry(wheel, wheel, wheel * .75, 20).rotateZ(Math.PI / 2), rubber); w.position.set(x + e * wheel * .85, bottom + wheel, z + (k - (n - 1) / 2) * wheel * 2.3); gear.add(w); }
     }
+    if (/^(pa28|heli|ask21)$/.test(name)) { gear.clear(); bottom = low; }      // these models come with their own wheels or skids
     gear.traverse(m => { m.castShadow = true; });
     /* lamps go where the wing tips and tail really are */
     const tip = { l: V(0, 0, 0), r: V(0, 0, 0), tail: V(0, -1e9, 0) }, p = V(); model.updateMatrixWorld(true); const back = new THREE.Matrix4().copy(airframe.matrixWorld).invert();
     model.traverse(m => { const a = m.geometry?.attributes.position; if (a) for (let i = 0; i < a.count; i += 3) { p.fromBufferAttribute(a, i).applyMatrix4(m.matrixWorld).applyMatrix4(back); if (p.x < tip.l.x) tip.l.copy(p); if (p.x > tip.r.x) tip.r.copy(p); if (p.y > tip.tail.y) tip.tail.copy(p); } });
     lamps.red.position.copy(tip.l); lamps.green.position.copy(tip.r); lamps.strobes[0].position.copy(tip.l).add(V(0, 0, .8)); lamps.strobes[1].position.copy(tip.r).add(V(0, 0, .8)); lamps.beacon.position.copy(tip.tail); lamps.land.forEach((l, i) => l.position.set((i ? 1 : -1) * length * .07, low + size.y * .3, -length * .12));
+    const heli = name === 'heli', k = heli ? .22 : clamp(span / 32, .25, 1); if (heli) for (const [m, x] of [[lamps.red, -1.1], [lamps.green, 1.1], [lamps.strobes[0], -1.1], [lamps.strobes[1], 1.1]]) m.position.set(x, 0, 0);
+    for (const [m, size] of [[lamps.red, 3], [lamps.green, 3], [lamps.beacon, 3.5], ...lamps.strobes.map(m => [m, 5]), ...lamps.land.map(m => [m, 3])]) m.scale.setScalar(size * k);
     trails.forEach((m, i) => m.position.set((i ? 1 : -1) * span * .17, low + size.y * .2, length * .06));
     Object.assign(sunLamp.shadow.camera, { left: -span * .8, right: span * .8, top: span * .8, bottom: -span * .8 }); sunLamp.shadow.camera.updateProjectionMatrix();
   }
@@ -467,10 +479,10 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     g.add(new THREE.Mesh(slab([[.34, .03], [.46, .19], [.5, .19], [.48, .02]]).rotateY(-Math.PI / 2), white)); white.side = THREE.DoubleSide; return g;
   }
   const garage = new Map(); fitPlane(plain());
-  async function choosePlane(type) {
-    const name = MODEL[type] ?? 'a320', job = ++modelJob; if (name === modelName) return;
+  async function choosePlane(type, kind) {
+    const name = MODEL[type] ?? similar(kind), job = ++modelJob; if (name === modelName) return;
     if (!garage.has(name)) garage.set(name, airliner(name));
-    try { const m = await garage.get(name); if (job === modelJob) { fitPlane(m); modelName = name; app.dataset.plane = name; } } catch (err) { garage.delete(name); console.warn(err); if (job === modelJob) { fitPlane(plain()); modelName = ''; } }
+    try { const m = await garage.get(name); if (job === modelJob) { fitPlane(m, name); modelName = name; app.dataset.plane = name; } } catch (err) { garage.delete(name); console.warn(err); if (job === modelJob) { fitPlane(plain()); modelName = ''; } }
   }
 
   /* ── Route ── */
@@ -485,12 +497,12 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
   function setFlight(next) {
     const same = flight && flight.hex === next.hex && flight.callsign === next.callsign; flight = next;
     FROM = onGlobe(next.from.lat, next.from.lon); HERE = onGlobe(next.lat, next.lon); TO = onGlobe(next.to.lat, next.to.lon); ARC = next.total / R; SPLIT = next.flownKm / next.total; fitted = '';
-    cruise = Math.max(next.alt, next.climb > 300 || next.alt < 6000 ? Math.min(11000, 3000 + next.total * 14) : next.alt); mid = slerp(FROM, TO, .5); north = V(0, 1, 0).addScaledVector(mid, -mid.y).normalize();
+    cruise = next.loose ? next.alt : Math.max(next.alt, next.climb > 300 || next.alt < 6000 ? Math.min(11000, 3000 + next.total * 14) : next.alt); mid = slerp(FROM, TO, .5); north = V(0, 1, 0).addScaledVector(mid, -mid.y).normalize();
     if (same) return;
     strips.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); strips = []; [...cities.keys()].forEach(dropCity);
     const before = fields; fields = [layRunways(next.from), layRunways(next.to)];
     [...tiles.values()].filter(t => t.z > 6 && [...before, ...fields].some(f => f.at.clone().multiplyScalar(R).distanceTo(t.c) < t.r + f.near + 6)).forEach(t => { if (t.state !== 1) drop(t); else epoch++; });   // reshape the ground around the airports
-    orbit.yaw = orbit.tilt = 0; orbit.zoom = 1; revealed = 0; choosePlane(next.type);
+    orbit.yaw = orbit.tilt = 0; orbit.zoom = 1; revealed = 0; choosePlane(next.type, next.kind);
   }
 
   /* ── Takeoff and landing, flown on the real runway that best fits the route ── */
@@ -548,7 +560,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
   const dots = line(110, 4), path = line(300, 4), amber = new THREE.Color(0xffc878), noon = new THREE.Color(0xffffff);
 
   /* ── Every plane in the air, drawn on the globe where it should be by now ── */
-  const icon = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.scale(64 / 24, 64 / 24); const p = new Path2D('M22 12c0-.9-1.1-1.5-2.3-1.5h-4.9L10 3H8l2.3 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z'); g.lineJoin = 'round'; g.lineWidth = 2; g.strokeStyle = 'rgba(8,13,36,.8)'; g.stroke(p); g.fillStyle = '#fff'; g.fill(p); const t = new THREE.CanvasTexture(c); t.flipY = false; return t; })();
+  const icon = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.scale(64 / 24, 64 / 24); const p = new Path2D('M22 12c0-.9-1.1-1.5-2.3-1.5h-4.9L10 3H8l2.3 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z'); g.lineJoin = 'round'; g.lineWidth = 2; g.strokeStyle = 'rgba(5,9,28,.95)'; g.stroke(p); g.fillStyle = '#fff'; g.fill(p); const t = new THREE.CanvasTexture(c); t.flipY = false; return t; })();
   const planesMat = new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { map: { value: icon }, eyeAt: { value: V(2, 0, 0) }, size: { value: 8 }, aspect: { value: 1 } },
     vertexShader: `attribute vec3 way; attribute float seen; varying vec2 d; varying float a, tiny; uniform vec3 eyeAt; uniform float size, aspect;
       void main() {
@@ -557,7 +569,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
         vec2 s = (q.xy / q.w - p.xy / p.w) * vec2(aspect, 1.); d = length(s) > 1e-7 ? normalize(s) : vec2(1., 0.); a = min(seen, 1.); gl_PointSize = size * max(seen, 1.); tiny = 1. - smoothstep(12., 26., size);
         gl_Position = t < 1. && length(eyeAt + to * t) < .9995 ? vec4(2., 2., 2., 1.) : p;               // behind the Earth
       }`,
-    fragmentShader: `uniform sampler2D map; varying vec2 d; varying float a, tiny; void main() { vec2 s = vec2(gl_PointCoord.x - .5, .5 - gl_PointCoord.y) * 1.42; vec2 u = vec2(dot(s, d) + .5, .5 - dot(s, vec2(-d.y, d.x))); if (max(abs(u.x - .5), abs(u.y - .5)) > .5) discard; vec4 c = texture2D(map, u); gl_FragColor = vec4(mix(c.rgb, vec3(1.), tiny * .75) * vec3(1., .84, .50), c.a * a); }` });
+    fragmentShader: `uniform sampler2D map; varying vec2 d; varying float a, tiny; void main() { vec2 s = vec2(gl_PointCoord.x - .5, .5 - gl_PointCoord.y) * 1.42; vec2 u = vec2(dot(s, d) + .5, .5 - dot(s, vec2(-d.y, d.x))); if (max(abs(u.x - .5), abs(u.y - .5)) > .5) discard; vec4 c = texture2D(map, u); gl_FragColor = vec4(mix(c.rgb, vec3(1.), tiny * .25) * vec3(.42, .95, 1.), c.a * a); }` });
   const traffic = { list: null, n: 0, at: 0, mesh: new THREE.Points(new THREE.BufferGeometry(), planesMat) }, trafficScene = new THREE.Scene(); traffic.mesh.frustumCulled = false; trafficScene.add(traffic.mesh);
   function setTraffic(list) {
     const n = list.length; Object.assign(traffic, { list, n, at: 0, up: new Float64Array(n * 3), lit: undefined, dir: new Float64Array(n * 3), rate: new Float64Array(n), most: new Float64Array(n), pos: new Float64Array(n * 3) });
@@ -566,7 +578,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
       const up = onGlobe(p.lat, p.lon), to = p.leg && onGlobe(p.leg.to.lat, p.leg.to.lon); let dir;
       if (to && up.angleTo(to) > .001) { dir = to.clone().addScaledVector(up, -to.dot(up)).normalize(); traffic.most[i] = up.angleTo(to); }
       else { const [e, m] = frameAt(up), h = (p.track || 0) * rad; dir = m.multiplyScalar(Math.cos(h)).addScaledVector(e, Math.sin(h)); traffic.most[i] = to ? 0 : p.kmh / 3600 * 1800 / R; }
-      up.toArray(traffic.up, i * 3); dir.toArray(traffic.dir, i * 3); traffic.rate[i] = p.kmh / 3600 / R; old[i] = now - p.seen > 1200 ? .5 : 1;
+      up.toArray(traffic.up, i * 3); dir.toArray(traffic.dir, i * 3); traffic.rate[i] = p.kmh / 3600 / R; old[i] = now - p.seen > 1200 ? .6 : 1;
     });
     const g = traffic.mesh.geometry; g.dispose(); const next = traffic.mesh.geometry = new THREE.BufferGeometry();
     next.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); next.setAttribute('way', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); next.setAttribute('seen', new THREE.BufferAttribute(old.slice(), 1));
@@ -593,7 +605,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
   /* the route of the plane under the pointer: bright ahead, faint behind */
   const trace = new THREE.Points(new THREE.BufferGeometry(), new THREE.ShaderMaterial({ transparent: true, depthTest: false, depthWrite: false, uniforms: { eyeAt: planesMat.uniforms.eyeAt, size: { value: 4 } },
     vertexShader: `attribute float seen; varying float a; uniform vec3 eyeAt; uniform float size; void main() { vec3 to = position / 6371. - eyeAt; float t = clamp(-dot(eyeAt, to) / dot(to, to), 0., 1.); a = seen; gl_PointSize = size; gl_Position = t < 1. && length(eyeAt + to * t) < .9995 ? vec4(2., 2., 2., 1.) : projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
-    fragmentShader: `varying float a; void main() { gl_FragColor = vec4(1., .78, .47, a * (1. - smoothstep(.3, .5, length(gl_PointCoord - .5)))); }` })); trace.frustumCulled = false; trace.visible = false; trace.renderOrder = -1; trafficScene.add(trace);
+    fragmentShader: `varying float a; void main() { gl_FragColor = vec4(.55, .95, 1., a * (1. - smoothstep(.3, .5, length(gl_PointCoord - .5)))); }` })); trace.frustumCulled = false; trace.visible = false; trace.renderOrder = -1; trafficScene.add(trace);
   function drawTrace(i) {
     const p = traffic.list[i]; trace.visible = !!p?.leg; if (!trace.visible) return;
     const here = V(...traffic.pos.slice(i * 3, i * 3 + 3)).normalize(), pos = [], seen = [];

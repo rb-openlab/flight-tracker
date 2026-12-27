@@ -44,7 +44,7 @@ jobs:
       - id: deploy
         uses: actions/deploy-pages@v5
 
-  # Books the next refresh. The "pace" environment has a 5 minute wait timer, which holds this job without using a machine.
+  # Books the next refresh. The "pace" environment has a 3 minute wait timer, which holds this job without using a machine.
   # A newer run replaces an older booking, so there is only ever one chain. To stop refreshing, disable this workflow in the Actions tab.
   next:
     needs: publish

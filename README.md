@@ -1,6 +1,6 @@
 # Flight tracker
 
-Explore the Earth in 3D with every airliner in the air right now, and follow any of them from right behind the plane.
+Explore the Earth in 3D with every aircraft that can be heard right now: airline, cargo, private, helicopter and military, and follow any of them from right behind the plane.
 
 **Open it: https://iirickyii.github.io/flight-tracker/**
 
@@ -18,7 +18,7 @@ It works on phones, tablets and computers. The search, the headline and the trip
 
 ## How it works
 
-- `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action publishes the result with the site and books its own next run about 5 minutes later. To stop refreshing, disable the workflow in the Actions tab. The page always shows when the plane was last heard.
+- `scripts/fetch-positions.mjs` collects every aircraft adsb.lol can hear, in one request for the types in `scripts/types.txt`, with its route when one is on file. Planes without a route can still be followed. A GitHub Action publishes the result with the site and books its own next run about 3 minutes later. To stop refreshing, disable the workflow in the Actions tab. The page always shows when the plane was last heard.
 - Between updates the page moves each plane forward from its last real position. Planes go silent over oceans; their last position is kept for up to 6 hours. The globe leaves out planes that should have landed since they were last heard.
 - `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
 - Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
@@ -41,6 +41,7 @@ To host your own, put its address into `const LIVE` in `index.html` and your sit
 ## Credits
 
 - Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence.
+- Aircraft type names: [tar1090-db](https://github.com/wiedehopf/tar1090-db).
 - Routes and airports: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0. Missing routes are looked up one at a time at [adsbdb](https://www.adsbdb.com/).
 - Runways: [OurAirports](https://ourairports.com/data/), public domain.
 - Satellite imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
