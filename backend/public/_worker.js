@@ -32,10 +32,10 @@ export default {
     if (!env.ADSB_KEY) return reply({ error: 'No key is set yet' }, 503);
     const key = new Request(new URL(`/shared/${hex}`, request.url)), kept = await caches.default.match(key);
     if (kept) return reply(await kept.text());
-    let res; try { res = await fetch(`https://api.adsb.lol/v2/hex/${hex}`, { headers: { 'user-agent': 'flight-tracker', 'x-api-key': env.ADSB_KEY }, signal: AbortSignal.timeout(8000) }); }
+    let res; try { res = await fetch(`https://api.adsb.lol/v2/hex/${hex}`, { headers: { 'user-agent': 'flight-tracker', 'x-api-key': env.ADSB_KEY.trim() }, signal: AbortSignal.timeout(8000) }); }
     catch { return reply({ error: 'The position source did not answer', next: 60 }, 502); }
     const number = name => { const v = res.headers.get(name); return v === null ? NaN : Number(v); };
-    if (!res.ok) return reply({ error: `The position source answered ${res.status}`, next: res.status === 429 ? Math.min(900, Math.max(60, number('retry-after') || 300)) : 300 }, 502);
+    if (!res.ok) return reply({ error: `The position source answered ${res.status}`, reason: (await res.text()).replaceAll(env.ADSB_KEY.trim(), '…').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300), next: res.status === 429 ? Math.min(900, Math.max(60, number('retry-after') || 300)) : 300 }, 502);
     const d = await res.json(), next = pace(number('x-ratelimit-remaining'), number('x-ratelimit-reset')), body = JSON.stringify({ ...shape(d.ac?.[0], Math.round(Date.now() / 1000)), next });
     ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { 'cache-control': `max-age=${Math.max(10, next - 2)}` } })));
     return reply(body);

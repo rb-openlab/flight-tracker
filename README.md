@@ -22,7 +22,7 @@ Follow any airline flight in the air right now, from right behind the plane.
 
 ## Live backend
 
-`backend/` is a small Cloudflare Pages worker that refreshes the flight on screen as often as every 15 seconds, slowing down as its daily allowance runs low. It needs a free [adsb.lol key](https://www.adsb.lol/docs/open-data/free-adsb-api), kept as a secret on Cloudflare. Without one, the site uses the published file.
+`backend/` is a small Cloudflare Pages worker that refreshes the flight on screen as often as every 15 seconds, slowing down as its daily allowance runs low. It needs a free key from adsb.lol's [request form](https://www.adsb.lol/request), kept as a secret on Cloudflare. Their anonymous keys are refused through Cloudflare. Without one, the site uses the published file.
 
     cd backend
     npx wrangler pages secret put ADSB_KEY --project-name flight-tracker-live
