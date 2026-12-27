@@ -16,6 +16,10 @@ export function sample(data, u, v) {
 const NEAR = 260, FAR = 1700;
 export function level(fields, lat, lon, h) {
   for (const f of fields) {
+    if (f.grid) {                                              // a survey: true heights every few metres around the player, easing into the wider terrain at its rim
+      const x = (lon - f.lon) * 111195 * Math.cos(f.lat * rad) / f.cell + (f.n - 1) / 2, y = (lat - f.lat) * 111195 / f.cell + (f.n - 1) / 2, rim = Math.min(x, y, f.n - 1 - x, f.n - 1 - y); if (rim <= 0) continue;
+      const i = Math.min(f.n - 2, x | 0), j = Math.min(f.n - 2, y | 0), a = x - i, b = y - j, k = j * f.n + i, g = f.grid; h += ((g[k] * (1 - a) + g[k + 1] * a) * (1 - b) + (g[k + f.n] * (1 - a) + g[k + f.n + 1] * a) * b - h) * smooth(0, 9, rim); continue;
+    }
     const kx = 111195 * Math.cos(f.lat * rad), px = (lon - f.lon) * kx, py = (lat - f.lat) * 111195; if (Math.abs(px) > 9000 || Math.abs(py) > 9000) continue;
     let d = 1e9;
     for (const [la, lo, lb, lob] of f.strips) {

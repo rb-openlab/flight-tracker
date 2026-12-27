@@ -29,7 +29,8 @@ export function momentFor(kind, lat, lon, now = Date.now()) {
 /* ───────── Shared light. Lengths inside the shaders are kilometres for air, metres for detail ───────── */
 export const LIGHT = /* glsl */`
   #include <packing>
-  uniform vec3 sun, moon, cam; uniform float moonlit, high, murk, shade, time; uniform sampler2D shadowMap; uniform mat4 shadowMat;
+  uniform vec3 sun, moon, cam; uniform float moonlit, high, murk, shade, time; uniform sampler2D shadowMap, scanMap; uniform mat4 shadowMat, scanMat; uniform float scanOn;      // scanOn: 1 a photographed city brings its houses, 2 it brings everything
+  vec3 scanned(vec3 view) { vec2 q = (scanMat * vec4(view, 1.)).xy, e = min(q, 1. - q); return min(e.x, e.y) < 0. ? vec3(scanOn > 1.5 ? 1. : 0., 1., 0.) : texture2D(scanMap, q).rgb; }      // r: the scan has houses here, g: the footprint of a house
   float dayAt(float s) { return smoothstep(-.13, .09, s); }
   vec3 horizonLight(float s, float toward) {
     vec3 c = mix(vec3(.07,.10,.27), vec3(.78,.875,.955), dayAt(s)); float dusk = exp(-pow((s - .005) / .11, 2.)) * toward * (1. - shade * .7);
@@ -66,13 +67,29 @@ function heightTile(z, x, y) {
   return h;
 }
 
+/* Photographs of real surfaces (Poly Haven, CC0), one sheet of twelve squares. Colours are stored around a middle grey, so the map's own colour of a street, lawn or wall still counts */
+const SURFACES = 12, SHEET = 512;
+async function surfaces(arrays) {
+  await Promise.all(arrays.map(async ([name, tex]) => { const bmp = await image(new URL(`./surfaces/${name}.jpg`, import.meta.url).href, { colorSpaceConversion: 'none' }), c = document.createElement('canvas'); c.width = SHEET; c.height = SHEET * SURFACES; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(bmp, 0, 0); tex.image = { data: new Uint8Array(g.getImageData(0, 0, SHEET, SHEET * SURFACES).data.buffer), width: SHEET, height: SHEET, depth: SURFACES }; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.magFilter = THREE.LinearFilter; tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.anisotropy = 8; tex.needsUpdate = true; }));
+}
+const PHOTO = /* glsl */`
+  uniform sampler2DArray skin, relief; uniform float photo;
+  /* colour of a surface around 1, and its shape: slope east, slope north, roughness. A second, turned and larger copy hides the repeats */
+  void surface(vec2 g, float layer, float size, out vec3 tint, out vec3 shape) {
+    vec2 a = g / size, b = mat2(.8, .6, -.6, .8) * g / (size * 2.7) + .37; float k = smoothstep(.35, .65, noise(g / (size * 1.9)));
+    tint = mix(texture(skin, vec3(a, layer)).rgb, texture(skin, vec3(b, layer)).rgb, k * .6) * 2.217; shape = texture(relief, vec3(a, layer)).rgb; shape.xy = (shape.xy * 2. - 1.) * (1. - k * .4);
+  }
+  void laid(vec2 g, float layer, float size, out vec3 tint, out vec3 shape) { vec2 a = g / size; tint = texture(skin, vec3(a, layer)).rgb * 2.217 * (.9 + .2 * noise(g / (size * 3.1))); shape = texture(relief, vec3(a, layer)).rgb; shape.xy = shape.xy * 2. - 1.; }      // bricks, blocks and tiles stay in their rows`;
+
 /* airports: { ICAO: [iata, city, country, lat, lon, elevation, [[lat, lon, lat, lon, width, name, name]]] } */
 export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProblem = console.warn }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' }), small = Math.min(innerWidth, innerHeight) < 600;
   renderer.autoClear = false; renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false; renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = .95;
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 4e5), eye = V(2 * R), origin = V(2 * R), white = flat(255, 255, 255), dark = flat(0, 0, 0);
-  const S = { sun: { value: V(1) }, moon: { value: V(0, 1) }, moonlit: { value: 0 }, cam: { value: V(1) }, high: { value: 1 }, murk: { value: 1 }, shade: { value: 0 }, time: { value: 0 }, shadowMap: { value: white }, shadowMat: { value: new THREE.Matrix4() }, toWorld: { value: new THREE.Matrix3() } };
+  const S = { sun: { value: V(1) }, moon: { value: V(0, 1) }, moonlit: { value: 0 }, cam: { value: V(1) }, high: { value: 1 }, murk: { value: 1 }, shade: { value: 0 }, time: { value: 0 }, shadowMap: { value: white }, shadowMat: { value: new THREE.Matrix4() }, scanMap: { value: dark }, scanMat: { value: new THREE.Matrix4() }, scanFrom: { value: new THREE.Matrix4() }, scanOn: { value: 0 }, toWorld: { value: new THREE.Matrix3() } };
   const placed = new Set(), put = (obj, at) => { obj.userData.at = at; obj.position.copy(at).sub(origin); obj.updateMatrixWorld(true); placed.add(obj); };
+  const blank = v => { const t = new THREE.DataArrayTexture(new Uint8Array(4 * SURFACES).fill(v), 1, 1, SURFACES); t.needsUpdate = true; return t; }; Object.assign(S, { skin: { value: blank(115) }, relief: { value: blank(128) }, photo: { value: 0 } });
+  { const pair = [new THREE.DataArrayTexture(), new THREE.DataArrayTexture()]; surfaces([['colour', pair[0]], ['shape', pair[1]]]).then(() => { S.skin.value = pair[0]; S.relief.value = pair[1]; S.photo.value = 1; }).catch(e => console.warn('Surfaces', e.message)); }
   const fresh = n => ({ ...S, ...n });
 
   /* Sky */
@@ -97,8 +114,8 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
 
   /* ── Ground ── */
   const N = CELLS, near = { box: V(), tex: { value: dark }, glow: { value: dark }, on: { value: 0 } }, wide = { tex: { value: dark }, on: { value: 0 } };
-  const groundVertex = `attribute float h; attribute vec3 lay; varying vec2 u; varying vec3 up, n, view; varying float height; uniform vec3 centre; void main() { u = uv; height = h; up = normalize(centre + position); n = lay; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`;
-  const groundFragment = LIGHT + /* glsl */`
+  const groundVertex = `attribute float h; attribute vec3 lay; varying vec2 u; varying vec3 up, n, view; varying float height; uniform vec3 centre; uniform float scanOn; uniform mat4 scanMat; void main() { u = uv; height = h; up = normalize(centre + position); n = lay; vec4 p = modelViewMatrix * vec4(position, 1.); if (scanOn > 1.5) { vec2 q = abs((scanMat * vec4(p.xyz, 1.)).xy - .5); p.xyz -= normalMatrix * up * 16. * smoothstep(.46, .53, max(q.x, q.y)); } view = p.xyz; gl_Position = projectionMatrix * p; }`;
+  const groundFragment = LIGHT + PHOTO + /* glsl */`
     varying vec2 u; varying vec3 up, n, view; varying float height; uniform sampler2D map, night, nearMap, wideMap, glowMap; uniform vec4 nightBox, mapBox; uniform vec3 nearBox, wideBox, grit; uniform float nearOn, wideOn; uniform mat3 toWorld; uniform vec4 gone;
     vec3 pick(vec2 p, sampler2D t) { return texture2D(t, p).rgb; }
     void main() {
@@ -107,21 +124,29 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
       float close = 1. - smoothstep(60., 900., m), fine = 1. - smoothstep(8., 60., m);
       float s = dot(up, sun), day = smoothstep(-.10, .12, s), water = smoothstep(.02, .10, land.b - land.r) * smoothstep(.40, .22, land.g) * step(height, 30.), deep = (1. - smoothstep(-45., -6., height)) * smoothstep(-.12, -.04, land.b - land.r); water = max(water, deep);
       /* what this spot is made of: r road, g path, b grass, r+g sand, all three water */
-      vec2 a = vec2(u.x, 1. - u.y) * nearBox.x + nearBox.yz, b = vec2(u.x, 1. - u.y) * wideBox.x + wideBox.yz; vec2 ea = min(a, 1. - a), eb = min(b, 1. - b); float ia = smoothstep(0., .03, min(ea.x, ea.y)) * nearOn, ib = smoothstep(0., .08, min(eb.x, eb.y)) * wideOn, known = max(ia, ib), lamps = 0.;
+      vec2 a = vec2(u.x, 1. - u.y) * nearBox.x + nearBox.yz, b = vec2(u.x, 1. - u.y) * wideBox.x + wideBox.yz; vec2 ea = min(a, 1. - a), eb = min(b, 1. - b); float ia = smoothstep(0., .03, min(ea.x, ea.y)) * nearOn, ib = smoothstep(0., .08, min(eb.x, eb.y)) * wideOn, known = max(ia, ib), lamps = 0., corner = 0.; vec3 tint, shape, bump = vec3(0.); float skinNear = photo * (1. - smoothstep(90., 420., m));
       float street = 0., pave = 0., green = 0., sand = 0., wet = 0., kerb = 0.;
       if (known > 0.) {
         vec3 q = mix(pick(b, wideMap), mix(pick(a, nearMap), texture2D(nearMap, a, 1.5).rgb, .7), ia), soft = texture2D(nearMap, a, 2.2).rgb; vec3 w = clamp(fwidth(q) * .8, .02, .5), c = smoothstep(.5 - w, .5 + w, q);
-        wet = min(c.r, min(c.g, c.b)); sand = min(c.r, c.g) * (1. - wet); street = c.r * (1. - max(wet, sand)); pave = c.g * (1. - max(wet, sand)); green = c.b * (1. - wet); kerb = pave * smoothstep(.20, .34, soft.r) * ia; lamps = pick(a, glowMap).r * ia;
+        wet = min(c.r, min(c.g, c.b)); sand = min(c.r, c.g) * (1. - wet); street = c.r * (1. - max(wet, sand)); pave = c.g * (1. - max(wet, sand)); green = c.b * (1. - wet); kerb = pave * smoothstep(.20, .34, soft.r) * ia; vec2 spots = pick(a, glowMap).rg; lamps = spots.r * ia; corner = min(1., spots.g * 1.5) * ia * (1. - wet);
         vec3 mean = land; float rough = noise(g / 1.7) * .5 + noise(g / 7.) * .5, speck = noise(g * 9.) * .5 + noise(g * 31.) * .5;
         vec3 tar = vec3(.235, .238, .247) * (.86 + .2 * rough) * mix(1., .8 + .4 * speck, fine); tar *= 1. - .22 * smoothstep(.035, .0, abs(noise(g / 5.) - .5)) * fine;
         vec2 slab = g / vec2(.9, .6); slab.x += step(1., mod(slab.y, 2.)) * .5; vec2 j = abs(fract(slab) - .5); float seam = smoothstep(.46, .49, max(j.x, j.y)) * fine; vec3 stone = vec3(.60, .585, .56) * (.86 + .12 * rough + .12 * hash2(floor(slab)) * fine) * (1. - seam * .3) * mix(1., .92 + .16 * speck, fine); stone = mix(stone, vec3(.74), kerb * .8);
         vec3 lawn = mix(vec3(.20, .33, .11), vec3(.34, .44, .17), noise(g / 13.) * .6 + rough * .4); lawn = mix(lawn, mean * vec3(.95, 1.1, .8), .35) * mix(1., .62 + .7 * speck, fine * .9 + .1); vec3 beach = vec3(.80, .71, .53) * (.88 + .14 * rough) * mix(1., .9 + .2 * speck, fine);
+        if (skinNear > .01) {                                    // near the player the drawn patterns give way to photographs of the same material
+          if (street > .02) { surface(g, noise(g / 23.) > .55 ? 11. : 0., 4., tint, shape); tar = mix(tar, vec3(.262, .264, .272) * tint * (.92 + .16 * rough), skinNear); bump += shape * street; }
+          if (pave > .02) { laid(g, 1., 2.4, tint, shape); vec3 flag = mix(vec3(.56, .55, .53), vec3(.70, .69, .67), kerb * .8) * tint * (.94 + .1 * rough); stone = mix(stone, flag, skinNear); bump += shape * pave; }
+          if (green > .02) { surface(g, 2., 2., tint, shape); lawn = mix(lawn, lawn * mix(vec3(1.), tint, .95) * 1.12, skinNear); bump += shape * green; }
+          if (sand > .02) { surface(g, 3., 1.5, tint, shape); beach = mix(beach, vec3(.80, .71, .53) * tint, skinNear); bump += shape * sand; }
+        }
         float cover = smoothstep(4500., 1200., m) * known; land = mix(land, lawn, green * cover * .8); land = mix(land, beach, sand * cover * .75); land = mix(land, stone, pave * cover * .92); land = mix(land, tar, street * cover * .94);
         water = mix(water, wet, known); deep *= 1. - known * (1. - wet);
       }
       float bare = 1. - max(max(street, pave), max(water, sand)); land *= 1. + close * bare * ((noise(g / 2.5) - .5) * .20 + (noise(g / 9.) - .5) * .22 + (noise(g / 31.) - .5) * .16) + bare * fine * (noise(g * 7.) - .5) * .35;
-      vec3 face = normalize(mix(n, up, water)); float lightly = shadowed(view) * (1. - shade * .85), sunny = max(dot(face, sun), 0.) * lightly;
-      vec3 base = mix(pow(land, vec3(.80)) * 1.12, mix(vec3(.055, .16, .27) + land * .35, vec3(.07, .205, .34), deep), water), lit = base * (vec3(.42, .47, .55) * (1. + shade * .35) + vec3(1., .95, .86) * mix(vec3(1., .72, .5), vec3(1.), smoothstep(0., .3, s)) * (.25 * (1. - shade) * (.35 + .65 * lightly) + .85 * sqrt(sunny)) * mix(1., .66, smoothstep(.35, .95, s)) * smoothstep(-.05, .15, s)); lit = 1.32 * lit / (1. + .42 * lit);
+      if (skinNear > .01 && bare - green > .05) { bool soil = land.g < land.r * 1.04; surface(g, soil ? 4. : 2., soil ? 3. : 2., tint, shape); land *= mix(vec3(1.), tint, skinNear * (bare - green) * .8); bump += shape * (bare - green); }
+      vec3 east = normalize(cross(vec3(0., 1., 0.), up)); bump.xy *= skinNear * (1. - smoothstep(12., 70., m));
+      vec3 face = normalize(mix(n, up, water) + (east * bump.x + cross(up, east) * bump.y) * .9); float lightly = shadowed(view) * (1. - shade * .85), sunny = max(dot(face, sun), 0.) * lightly;
+      vec3 base = mix(pow(land, vec3(.80)) * 1.12, mix(vec3(.055, .16, .27) + land * .35, vec3(.07, .205, .34), deep), water), lit = base * (vec3(.42, .47, .55) * (1. + shade * .35) + vec3(1., .95, .86) * mix(vec3(1., .72, .5), vec3(1.), smoothstep(0., .3, s)) * (.25 * (1. - shade) * (.35 + .65 * lightly) + .85 * sqrt(sunny)) * mix(1., .66, smoothstep(.35, .95, s)) * smoothstep(-.05, .15, s)); lit *= 1. - corner * .42; lit = 1.32 * lit / (1. + .42 * lit);
       vec3 ripple = up; if (water > 0.) { float k = 1. - smoothstep(200., 6000., m); vec2 f = vec2(noise(g / 2.2 + time * .7) + .5 * noise(g * 1.9 - time * 1.1), noise(g / 2.2 + 31. - time * .6) + .5 * noise(g * 1.9 + 17. + time)) - .75; vec3 e = normalize(cross(vec3(0., 1., 0.), up)); ripple = normalize(up + (e * f.x + cross(up, e) * f.y) * .16 * k); }
       vec3 mirror = reflect(dir, ripple); float fres = pow(1. - max(dot(-dir, ripple), 0.), 5.);
       lit += water * (vec3(1., .86, .66) * (pow(max(dot(mirror, sun), 0.), 90.) * .9 + pow(max(dot(mirror, sun), 0.), 12.) * .16) * lightly + horizonLight(s, .4) * (.04 + fres * .55));
@@ -141,7 +166,9 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   /* airports in one degree boxes, so the ground near any of them can be levelled */
   const fieldBox = new Map(), allFields = [];
   for (const icao in airports) { const [iata, city, country, lat, lon, elev, strips] = airports[icao]; if (!strips.length) continue; const f = { icao, iata, city, country, lat, lon, elev, strips, at: onGlobe(lat, lon) }, k = `${Math.floor(lat)},${Math.floor(lon)}`; allFields.push(f); if (!fieldBox.has(k)) fieldBox.set(k, []); fieldBox.get(k).push(f); }
-  function fieldsIn(n, s, w, e) { const out = [], pad = .06, wp = pad / Math.cos(clamp(Math.max(Math.abs(n), Math.abs(s)), 0, 84) * rad); if (e - w > 3) return out; for (let la = Math.floor(s - pad); la <= Math.floor(n + pad); la++) for (let lo = Math.floor(w - wp); lo <= Math.floor(e + wp); lo++) for (const f of fieldBox.get(`${la},${lo}`) ?? []) if (f.lat < n + pad && f.lat > s - pad && f.lon < e + wp && f.lon > w - wp) out.push(f); return out; }
+  let survey = null; const surveyed = (n, s, w, e) => survey && n > survey.s && s < survey.n_ && e > survey.w && w < survey.e;
+  function fieldsIn(n, s, w, e, out = near_(n, s, w, e)) { if (surveyed(n, s, w, e)) out.push(survey); return out; }
+  function near_(n, s, w, e) { const out = [], pad = .06, wp = pad / Math.cos(clamp(Math.max(Math.abs(n), Math.abs(s)), 0, 84) * rad); if (e - w > 3) return out; for (let la = Math.floor(s - pad); la <= Math.floor(n + pad); la++) for (let lo = Math.floor(w - wp); lo <= Math.floor(e + wp); lo++) for (const f of fieldBox.get(`${la},${lo}`) ?? []) if (f.lat < n + pad && f.lat > s - pad && f.lon < e + wp && f.lon > w - wp) out.push(f); return out; }
 
   const heightZoom = z => z >= 15 ? 13 : clamp(z - 2, 0, 12), tiles = new Map(), nights = new Map(); let running = 0, frame = 0, wanted = [], refused = 0, streak = 0, pause = 0, loads = 0;
   function nightFor(t) {
@@ -216,11 +243,12 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
 
   /* ── Streets and buildings, prepared by the worker ── */
   const cityMat = new THREE.ShaderMaterial({ uniforms: S, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 lay, tint; attribute vec4 wall; varying vec3 n, up, view, colour; varying vec4 w; uniform vec3 cam; void main() { n = lay; up = normalize(cam); colour = tint; w = wall; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`,
-    fragmentShader: LIGHT + /* glsl */`
-      varying vec3 n, up, view, colour; varying vec4 w; uniform mat3 toWorld;                       // w: metres along the wall, metres up, seed, height of the building
+    vertexShader: `attribute vec3 lay, tint; attribute vec4 wall; varying vec3 n, up, view, colour, spot; varying vec4 w; uniform vec3 cam; void main() { spot = position; n = lay; up = normalize(cam); colour = tint; w = wall; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`,
+    fragmentShader: LIGHT + PHOTO + /* glsl */`
+      varying vec3 n, up, view, colour, spot; varying vec4 w; uniform mat3 toWorld;                       // w: metres along the wall, metres up, seed, height of the building
       float box(vec2 p, vec2 a, vec2 b, float e) { vec2 q = smoothstep(a - e, a + e, p) * smoothstep(b + e, b - e, p); return q.x * q.y; }
       void main() {
+        if (scanOn > .5 && scanned(view).r > .5) discard;
         float m = length(view), s = dot(up, sun), day = smoothstep(-.10, .12, s); vec3 dir = toWorld * (view / m), c = colour, glowing = vec3(0.), nn = normalize(n); float seed = w.z, s2 = fract(seed * 57.31), s3 = fract(seed * 913.7), gloss = 0., px = max(.004, m * .0011), fine = 1. - smoothstep(90., 420., m), near_ = 1. - smoothstep(10., 45., m);
         if (w.x >= 0.) {
           float glass = step(48., w.w) * step(.45, s2) + step(.93, seed) * step(9., w.w) * step(w.w, 48.), ground = w.w > 7. ? 4.1 : 3.1, storey = mix(3.05, 3.7, s3), bay = mix(2.3, 3.7, s2), y = w.y - ground, shop = step(.52, s3) * step(7., w.w), x = w.x + s2 * 9.; vec2 cell = vec2(floor(x / bay), w.y < ground ? -1. : floor(y / storey)), f = vec2(fract(x / bay) * bay, w.y < ground ? w.y : mod(y, storey)); float pane = 0., frame = 0., lintel = 0.;
@@ -232,10 +260,14 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
             else { float door = step(.8, hash2(vec2(cell.x, seed * 9.))); pane = box(f, vec2(bay * .28, .95), vec2(bay * .72, 2.45), px) * (1. - door); frame = box(f, vec2(bay * .28 - .09, .86), vec2(bay * .72 + .09, 2.54), px) * (1. - door) - pane; float d = box(f, vec2(bay * .5 - .5, 0.), vec2(bay * .5 + .5, 2.25), px) * door; wallc = mix(wallc, vec3(.16, .12, .10) + .22 * vec3(s2, s3, seed), d); }
           } else { pane = box(f, vec2(bay * .27, .85), vec2(bay * .73, storey - .62), px); frame = box(f, vec2(bay * .27 - .1, .75), vec2(bay * .73 + .1, storey - .52), px) - pane; pane *= step(w.y + .4, w.w - .3 + storey * .4) ; float bar = smoothstep(.05 + px, .05 - px * .2, abs(f.x - bay * .5)) + smoothstep(.04 + px, .04 - px * .2, abs(f.y - storey * .52)); frame = max(frame, pane * min(1., bar) * near_); pane *= 1. - min(1., bar) * near_; }
           pane = mix(glass > .5 ? .8 : .24, pane, fine); frame *= fine; float band = smoothstep(.32, .22, abs(w.y - ground)) + smoothstep(.7, .6, w.w - w.y); wallc = mix(wallc, wallc * 1.18 + .05, min(1., band) * .55 * (1. - glass)); wallc = mix(wallc, vec3(.80, .79, .76), frame * .75);
+          float skinNear = photo * (1. - smoothstep(80., 360., m)) * (1. - glass); if (skinNear > .01) {
+            float layer = seed < .34 ? 5. : s2 < .45 ? 6. : s2 < .72 ? 7. : 8., size = layer < 5.5 ? 1. : layer < 6.5 ? 2. : 2.9; vec3 tint, shape; laid(vec2(x, w.y), layer, size, tint, shape); vec3 plain = seed < .34 ? mix(brick, c, .25) * 1.02 : c * (.92 + grain * .5); wallc = mix(wallc, mix(plain, wallc, max(min(1., frame), min(1., band) * .4)) * tint, skinNear * (1. - pane));
+            float near2 = skinNear * (1. - pane) * (1. - smoothstep(12., 80., m)); vec3 along = normalize(cross(up, nn)); nn = normalize(nn + (along * shape.x + up * shape.y) * near2 * .8); }
           vec3 mirror = reflect(dir, nn); float skyward = dot(mirror, up), fres = .12 + .75 * pow(1. - abs(dot(dir, nn)), 3.); vec3 seen = mix(vec3(.30, .32, .33), mix(horizonLight(s, .5), vec3(.36, .58, .88), smoothstep(0., .6, skyward) * day), smoothstep(-.05, .12, skyward)); float room = hash2(cell + floor(seed * 91.));
           vec3 pit = mix(vec3(.07, .085, .10), vec3(.30, .27, .22), step(.62, room) * .5) * (.8 + .4 * hash2(cell + 5.)); c = mix(wallc, mix(pit, seen, fres) , pane);
-          float on = mix(.30, step(w.y < ground ? .35 : .66, room), fine); glowing = mix(vec3(1., .72, .38), vec3(.95, .92, .84), hash2(cell + 3.)) * pane * on * (.55 + .4 * hash2(cell + 9.)); c *= .74 + .26 * smoothstep(0., 9., w.y); gloss = max(gloss, pane * fine);
-        } else { vec2 g = vec2(dot(view, vec3(1., 0., 0.)), 0.); c = mix(c, vec3(.42, .41, .40), .35 + .3 * s2); if (s2 > .6 && w.w < 14.) c = mix(c, vec3(.52, .28, .20), .55); }
+          float on = mix(.30, step(w.y < ground ? .35 : .66, room), fine); glowing = mix(vec3(1., .72, .38), vec3(.95, .92, .84), hash2(cell + 3.)) * pane * on * (.55 + .4 * hash2(cell + 9.)); c *= .62 + .38 * smoothstep(0., 7., w.y); gloss = max(gloss, pane * fine);
+        } else { vec2 g = vec2(dot(view, vec3(1., 0., 0.)), 0.); c = mix(c, vec3(.42, .41, .40), .35 + .3 * s2); if (s2 > .6 && w.w < 14.) c = mix(c, vec3(.52, .28, .20), .55);
+          float skinNear = photo * (1. - smoothstep(120., 500., m)); if (skinNear > .01) { vec3 e = normalize(cross(vec3(0., 1., 0.), up)), tint, shape; vec2 q = vec2(dot(spot, e), dot(spot, cross(up, e))); float layer = w.w < 14. ? s2 > .6 ? 9. : 10. : 7.; laid(q, layer, 2.6, tint, shape); c = mix(c, c * tint, skinNear); } }
         float lightly = shadowed(view) * (1. - shade * .85), direct = max(dot(nn, sun), 0.) * lightly; vec3 warm = mix(vec3(1., .72, .5), vec3(1.), smoothstep(0., .3, s)); vec3 lit = c * (vec3(.50, .545, .61) * (1. + shade * .25) + warm * sqrt(direct) * .62 * smoothstep(-.05, .12, s)); lit += gloss * warm * pow(max(dot(reflect(dir, nn), sun), 0.), 220.) * 1.6 * lightly * day;
         vec3 black = c * (vec3(.09, .12, .22) + moonOn(up) * vec3(.10, .13, .20) + vec3(.34, .24, .13) * smoothstep(9., 0., w.y) * step(0., w.x)) + glowing; gl_FragColor = vec4(air(mix(black, lit, day), up, dir, m / 1000.), 1.);
       }` });
@@ -248,23 +280,28 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const ask = (msg, move = []) => new Promise((ok, no) => { if (workerDead) return no(new Error(workerDead)); jobs.set(++jobId, [ok, no]); worker.postMessage({ id: jobId, ...msg }, move); });
   const cities = new Map(); let cityJobs = 0, citySettled = false, version = 0;
   async function city(x, y) {
-    const key = `${x}/${y}`, c = { used: frame, x, y }; cities.set(key, c); cityJobs++;
+    const key = `${x}/${y}`, old = cities.get(key), c = { used: frame, x, y, group: old?.group, data: old?.data }; cities.set(key, c); cityJobs++;      // the old one stays in view until the new one is ready
     try {
-      const ht = heightTile(13, x >> 1, y >> 1); await ht.ready; const d = await ask({ city: { x, y, data: ht.data, fields: fieldsIn(TILE_LAT(y, 14), TILE_LAT(y + 1, 14), TILE_LON(x, 14), TILE_LON(x + 1, 14)).map(({ lat, lon, elev, strips }) => ({ lat, lon, elev, strips })) } });
+      const ht = heightTile(13, x >> 1, y >> 1); await ht.ready; const d = await ask({ city: { x, y, data: ht.data, fields: fieldsIn(TILE_LAT(y, 14), TILE_LAT(y + 1, 14), TILE_LON(x, 14), TILE_LON(x + 1, 14)).map(({ lat, lon, elev, strips, grid, n, cell }) => ({ lat, lon, elev, strips, grid, n, cell })) } });
       if (cities.get(key) !== c) { worker.postMessage({ drop: key }); return; }
-      if (d.sea) flatten({ x, y, sea: d.sea }); const g = new THREE.Group(); c.data = d; for (const b of d.blocks) { if (!b) continue; const q = new THREE.BufferGeometry(); for (const [k, n] of [['pos', 3], ['lay', 3], ['tint', 3], ['wall', 4]]) q.setAttribute(k === 'pos' ? 'position' : k, new THREE.BufferAttribute(b[k], n)); q.setIndex(new THREE.BufferAttribute(b.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, cityMat); m.castShadow = true; g.add(m); }
+      if (d.sea) flatten({ x, y, sea: d.sea }); const g = new THREE.Group(); if (c.group) clear(c); c.data = d; for (const b of d.blocks) { if (!b) continue; const q = new THREE.BufferGeometry(); for (const [k, n] of [['pos', 3], ['lay', 3], ['tint', 3], ['wall', 4]]) q.setAttribute(k === 'pos' ? 'position' : k, new THREE.BufferAttribute(b[k], n)); q.setIndex(new THREE.BufferAttribute(b.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, cityMat); m.castShadow = true; g.add(m); }
       if (d.marks) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(d.marks.pos, 3)); q.setAttribute('way', new THREE.BufferAttribute(d.marks.way, 3)); q.setIndex(new THREE.BufferAttribute(d.marks.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, markMat); m.renderOrder = 2; g.add(m); }
       put(g, V(...d.centre)); scene.add(g); c.group = g; d.blocks = null; d.marks = null; version++;
-    } catch (err) { console.warn('Streets', key, err.message); c.failed = true; c.again = performance.now() + 15000; } finally { cityJobs--; }
+    } catch (err) { console.warn('Streets', key, err.message); if (!c.group) c.failed = true; c.again = performance.now() + 15000; } finally { cityJobs--; }
   }
-  const dropCity = key => { const c = cities.get(key); if (c?.group) { scene.remove(c.group); placed.delete(c.group); c.group.children.forEach(m => m.geometry.dispose()); } worker.postMessage({ drop: key }); cities.delete(key); };
+  const clear = c => { scene.remove(c.group); placed.delete(c.group); c.group.children.forEach(m => m.geometry.dispose()); c.group = null; };
+  function setSurvey(f) {                                     // f: { lat, lon, cell, n, grid } or null; ground, houses and streets are built again on the new heights
+    const was = survey; if (f) { const h = f.cell * (f.n - 1) / 2 / 111195, w = h / Math.cos(f.lat * rad); Object.assign(f, { strips: [], elev: 0, s: f.lat - h, n_: f.lat + h, w: f.lon - w, e: f.lon + w }); } if (!was && !f) return; survey = f; const hit = (n, s, w, e) => [was, f].some(q => q && n > q.s && s < q.n_ && e > q.w && w < q.e);
+    for (const t of tiles.values()) if (t.z > 10 && hit(t.n, t.s, t.w, t.e)) { t.fields = fieldsIn(t.n, t.s, t.w, t.e); t.stale = true; } for (const c of cities.values()) if (hit(TILE_LAT(c.y, 14), TILE_LAT(c.y + 1, 14), TILE_LON(c.x, 14), TILE_LON(c.x + 1, 14))) c.stale = true;
+  }
+  const dropCity = key => { const c = cities.get(key); if (c?.group) clear(c); worker.postMessage({ drop: key }); cities.delete(key); };
   let reachCity = small ? 1900 : 3000;
   function chooseCities(lat, lon, agl) {
     cities.forEach(c => { if (c.group) c.group.visible = agl < 9000; }); if (agl > 4500) { citySettled = true; if (agl > 30000) [...cities.keys()].forEach(dropCity); return; }
     const X = tileX(lon, 14), Y = tileY(lat, 14), x = Math.floor(X), y = Math.floor(Y), size = metres(lat), reach = reachCity, need = [], k = Math.ceil(reach / size);
     for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const d = Math.hypot((clamp(X, x + i, x + i + 1) - X) * size, (clamp(Y, y + j, y + j + 1) - Y) * size); if (d < reach) need.push([d, x + i, y + j]); }
     need.sort((a, b) => a[0] - b[0]); citySettled = true;
-    for (const [, i, j] of need) { let c = cities.get(`${i}/${j}`); if (c?.failed && performance.now() > c.again) { cities.delete(`${i}/${j}`); c = null; } if (c) c.used = frame; else if (cityJobs < 3) city(i, j); if (!c || !(c.group || c.failed)) citySettled = false; }
+    for (const [, i, j] of need) { let c = cities.get(`${i}/${j}`); if (c?.failed && performance.now() > c.again) { cities.delete(`${i}/${j}`); c = null; } if (c) c.used = frame; if ((!c || (c.stale && c.group)) && cityJobs < 3) city(i, j); if (!c || c.stale || !(c.group || c.failed)) citySettled = false; }
     if (cities.size > need.length + 10) [...cities].filter(([, c]) => frame - c.used > 60).sort((a, b) => a[1].used - b[1].used).slice(0, 6).forEach(([key]) => dropCity(key));
   }
   /* repaint the squares of ground when the player nears their edge or new streets arrive */
@@ -358,7 +395,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     lamp.color.setRGB(key === heaven.sun ? 1 : .66, key === heaven.sun ? .70 + .30 * tone : .76, key === heaven.sun ? .46 + .5 * tone : 1); lamp.intensity = (key === heaven.sun ? .4 + 2.3 * smooth(-.06, .22, s) : .25 + .9 * moonUp) * clear; fill.position.copy(up); fill.color.setRGB(.60 + .4 * day, .70 + .3 * day, 1); fill.groundColor.setRGB(.10 + .34 * day, .11 + .34 * day, .20 + .22 * day); fill.intensity = .8 + .75 * day;
     if (!envSun || envSun.angleTo(heaven.sun) > .03 || envSun.shade !== S.shade.value || envSun.up.angleTo(up) > .05) { const keep = envMap; envMap = pmrem.fromScene(skyScene, .02, .1, 10); scene.environment = envMap.texture; keep?.dispose(); envSun = heaven.sun.clone(); envSun.shade = S.shade.value; envSun.up = up; } scene.environmentIntensity = .3 + .35 * day;
     renderer.shadowMap.needsUpdate = true; renderer.clear(); renderer.render(skyScene, camera);
-    camera.near = split; camera.updateProjectionMatrix(); S.shadowMat.value.multiplyMatrices(lamp.shadow.matrix, camera.matrixWorld); camera.layers.enable(1); const calls0 = renderer.info.render; renderer.render(scene, camera); if (lamp.shadow.map) S.shadowMap.value = lamp.shadow.map.texture; const tris = calls0.triangles, calls = calls0.calls;
+    camera.near = split; camera.updateProjectionMatrix(); S.shadowMat.value.multiplyMatrices(lamp.shadow.matrix, camera.matrixWorld); S.scanMat.value.multiplyMatrices(S.scanFrom.value, camera.matrixWorld); camera.layers.enable(1); const calls0 = renderer.info.render; renderer.render(scene, camera); if (lamp.shadow.map) S.shadowMap.value = lamp.shadow.map.texture; const tris = calls0.triangles, calls = calls0.calls;
     renderer.clearDepth(); camera.near = v.near ?? .12; camera.far = split * 1.02; camera.updateProjectionMatrix(); camera.layers.disable(1); renderer.render(scene, camera); camera.layers.enable(1); camera.near = v.near ?? .12; camera.far = far; camera.updateProjectionMatrix();
     return info = { alt, agl, lat, lon, day, sunHeight: Math.asin(clamp(s, -1, 1)) / rad, settled, citySettled, painted: !!near.at && near.at.version === version, tiles: shown.length, waiting: wanted.length + running, refused, cities: cities.size, triangles: tris, calls, workerDead };
   }
@@ -369,5 +406,5 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   }
   function setWeather(w) { Object.assign(sky_, { cover: w.cover, wind: Math.max(2, w.wind), from: w.from }); S.shade.value = smooth(.72, 1, w.cover) * .9; S.murk.value = clamp(24000 / Math.max(800, w.visibility), 1, 14) ** .8; cloudAt = 0; }
   const project = at => { const p = at.clone().sub(origin).project(camera); return p.z < 1 && p.z > -1 ? [(p.x * .5 + .5) * W, (.5 - p.y * .5) * H] : null; };
-  return { THREE, scene, camera, renderer, uniforms: S, fresh, put, remove: o => { scene.remove(o); placed.delete(o); }, origin, eye, draw, groundAt, groundReady, kindAt, solidsNear, inside, roofAt, cities, allFields, fieldsIn, weather, setWeather, clouds: sky_, project, info: () => info, get version() { return version; }, get painted() { return kinds.map(k => k && k.version).join(); }, nearRunway: (lat, lon) => level(fieldsIn(lat, lat, lon, lon).map(f => ({ ...f, elev: 1 })), lat, lon, 0) > .97, set reach(m) { reachCity = m; }, small };
+  return { THREE, scene, camera, renderer, uniforms: S, fresh, white, put, remove: o => { scene.remove(o); placed.delete(o); }, origin, eye, draw, groundAt, setSurvey, groundReady, kindAt, solidsNear, inside, roofAt, cities, allFields, fieldsIn, weather, setWeather, clouds: sky_, project, info: () => info, get version() { return version; }, get painted() { return kinds.map(k => k && k.version).join(); }, nearRunway: (lat, lon) => level(fieldsIn(lat, lat, lon, lon).map(f => ({ ...f, elev: 1 })), lat, lon, 0) > .97, set reach(m) { reachCity = m; }, small };
 }

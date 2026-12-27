@@ -1,0 +1,8 @@
+/* Lists the photographed buildings of Japan (PLATEAU, open data) that a browser may load: name, address of the model, and the box it covers. Run: node scripts/build-scans.mjs */
+import { writeFile } from 'node:fs/promises';
+const get = async u => { for (let k = 0; k < 3; k++) { const r = await fetch(u, { headers: { 'User-Agent': 'city-scan-list' }, signal: AbortSignal.timeout(40000) }).catch(() => null); if (r?.ok) return r.json(); await new Promise(ok => setTimeout(ok, 800 * (k + 1))); } return null; };
+const all = (await get('https://api.plateauview.mlit.go.jp/datacatalog/plateau-datasets')).datasets.filter(d => d.type_en === 'bldg' && d.texture && /tileset\.json$/.test(d.url));
+const best = new Map(); for (const d of all) { const k = d.ward_code ?? d.city_code ?? d.id.split('_')[0], old = best.get(k), v = [+d.lod || 0, +d.year || 0]; if (!old || v[0] > old.v[0] || (v[0] === old.v[0] && v[1] > old.v[1])) best.set(k, { d, v }); }
+const list = [...best.values()].map(b => b.d), out = []; let i = 0, bad = 0; const deg = v => +(v * 180 / Math.PI).toFixed(4);
+await Promise.all(Array.from({ length: 24 }, async () => { while (i < list.length) { const d = list[i++], t = await get(d.url), g = t?.root?.boundingVolume?.region; if (!g) { bad++; continue; } out.push([[d.ward, d.city, d.pref].filter(Boolean)[0], d.url.replace('https://assets.cms.plateau.reearth.io/assets/', ''), deg(g[0]), deg(g[1]), deg(g[2]), deg(g[3])]); } }));
+out.sort((a, b) => a[2] - b[2]); await writeFile(new URL('../games/scans.json', import.meta.url), JSON.stringify(out)); console.log(all.length, 'textured sets,', list.length, 'places,', out.length, 'kept,', bad, 'without a box');
