@@ -1,0 +1,40 @@
+name: Publish site with fresh flight positions
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '3,13,23,33,43,53 * * * *'   # GitHub may start these late when it is busy
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: pages
+        uses: actions/configure-pages@v6
+      - name: Build
+        run: |
+          mkdir site
+          cp index.html preview.png site/
+          node scripts/fetch-positions.mjs site/data.json "${{ steps.pages.outputs.base_url }}/data.json"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+          retention-days: 1
+      - id: deploy
+        uses: actions/deploy-pages@v5
