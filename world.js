@@ -488,7 +488,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
     strips.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); strips = []; [...cities.keys()].forEach(dropCity);
     const before = fields; fields = [layRunways(next.from), layRunways(next.to)];
     [...tiles.values()].filter(t => t.z > 6 && [...before, ...fields].some(f => f.at.clone().multiplyScalar(R).distanceTo(t.c) < t.r + f.near + 6)).forEach(t => { if (t.state !== 1) drop(t); else epoch++; });   // reshape the ground around the airports
-    orbit.yaw = orbit.tilt = 0; revealed = 0; choosePlane(next.type);
+    orbit.yaw = orbit.tilt = 0; orbit.zoom = 1; revealed = 0; choosePlane(next.type);
   }
 
   /* ── Takeoff and landing, flown on the real runway that best fits the route ── */
@@ -530,31 +530,32 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
 
   /* ── Whole-route view and dots ── */
   const probe = new THREE.PerspectiveCamera(), qa = new THREE.Quaternion(), basis = new THREE.Matrix4(); let W = 0, H = 0;
-  function fitRoute(top, bottomEdge) {
+  function fitRoute(top, bottomEdge, left, right) {
     const pts = Array.from({ length: 13 }, (_, i) => along(i / 12).multiplyScalar(R)); let b;
     probe.fov = 45; probe.aspect = W / H; probe.near = 10; probe.far = 1e5; probe.updateProjectionMatrix(); probe.up.copy(north);
     for (farAt = R * 1.12; farAt < R * 5.4; farAt *= 1.03) {
       probe.position.copy(mid).multiplyScalar(farAt); probe.lookAt(0, 0, 0); probe.updateMatrixWorld();
       const xy = pts.map(p => p.clone().project(probe)).map(q => [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H]);
       b = [Math.min(...xy.map(p => p[0])), Math.max(...xy.map(p => p[0])), Math.min(...xy.map(p => p[1])), Math.max(...xy.map(p => p[1]))];
-      if (pts.every(p => p.dot(probe.position) > R * R * 1.02) && b[1] - b[0] < W - 96 && b[3] - b[2] < bottomEdge - top) break;
+      if (pts.every(p => p.dot(probe.position) > R * R * 1.02) && b[1] - b[0] < right - left - 96 && b[3] - b[2] < bottomEdge - top) break;
     }
-    shift = [(b[0] + b[1]) / 2 - W / 2, (b[2] + b[3]) / 2 - (top + bottomEdge) / 2];
+    shift = [(b[0] + b[1]) / 2 - (left + right) / 2, (b[2] + b[3]) / 2 - (top + bottomEdge) / 2];
   }
   const guide = new THREE.Scene(), guideCam = new THREE.PerspectiveCamera();
   const line = (n, size) => { const g = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)), m = new THREE.Points(g, new THREE.PointsMaterial({ map: crispDot, size, sizeAttenuation: false, transparent: true, depthWrite: false, toneMapped: false })); m.material.depthTest = false; m.frustumCulled = false; guide.add(m); return m; };
   const dots = line(110, 4), path = line(300, 4), amber = new THREE.Color(0xffc878), noon = new THREE.Color(0xffffff);
 
   /* Drag to look around */
-  const orbit = { yaw: 0, tilt: 0 }; let drag = null;
+  const orbit = { yaw: 0, tilt: 0, zoom: 1 }; let drag = null;
   canvas.style.touchAction = 'none';
   canvas.addEventListener('pointerdown', e => { drag = [e.clientX, e.clientY]; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', e => { if (!drag) return; orbit.yaw += (e.clientX - drag[0]) * .006; orbit.tilt = clamp(orbit.tilt + (e.clientY - drag[1]) * .004, -.2, 1.05); drag = [e.clientX, e.clientY]; });
+  canvas.addEventListener('wheel', e => { e.preventDefault(); orbit.zoom = clamp(orbit.zoom * Math.exp(clamp(e.deltaY, -80, 80) * .002), .7, 3); }, { passive: false });
   for (const n of ['pointerup', 'pointercancel']) canvas.addEventListener(n, () => { drag = null; });
 
   let blend = 1, blendFrom = 1, blendTo = 1, blendStart = 0, revealed = 0, lastChoice = 0, lastEye = V(), info = {};
   function draw(now, view) {
-    const w = app.clientWidth, h = app.clientHeight; if (w !== W || h !== H) { W = w; H = h; renderer.setSize(W, H, false); camera.aspect = planeCam.aspect = W / H; fitted = ''; }
+    const w = app.clientWidth, h = app.clientHeight; if (w !== W || h !== H) { W = w; H = h; renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.max(1, Math.sqrt(6e6 / (W * H))))); renderer.setSize(W, H, false); camera.aspect = planeCam.aspect = W / H; fitted = ''; }
     if (!view.flight || !W) return info;
     if (flight !== view.flight) setFlight(view.flight);
     const box = view.box(); if (fitted !== `${W} ${H} ${box}`) { fitRoute(...box); fitted = `${W} ${H} ${box}`; }
@@ -576,19 +577,19 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem }) {
     const bt = calm ? 1 : clamp((now - blendStart) / 2400); blend = blendFrom + (blendTo - blendFrom) * smooth(0, 1, bt); if (view.show) blend = 0;
 
     /* camera: behind the plane, blended with a view of the whole route */
-    const back = (Math.max(span, length * .85) * 3.5) / 1000, camHigh = pose.alt / 1000, dip = Math.acos(R / (R + Math.max(0, camHigh))), near = smooth(3, .15, pose.agl / 1000);
+    const back = (Math.max(span, length * .85) * 3.5 * orbit.zoom) / 1000, camHigh = pose.alt / 1000, dip = Math.acos(R / (R + Math.max(0, camHigh))), near = smooth(3, .15, pose.agl / 1000);
     const tilt = clamp(.24 - .10 * near + orbit.tilt, .03, 1.4), pitch = dip + (.145 - .035 * near) + (tilt - (.24 - .10 * near)) * .95, yaw = -.16 + orbit.yaw;
     const look = ahead.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(right, Math.sin(yaw)), chase = pos.clone().addScaledVector(look, -back * Math.cos(tilt)).addScaledVector(up, back * Math.sin(tilt));
     const floor = R + groundAt(chase.clone().normalize()) / 1000 + .004; if (chase.length() < floor) chase.setLength(floor);
     probe.position.copy(chase); probe.up.copy(up); probe.lookAt(chase.clone().addScaledVector(look, Math.cos(pitch)).addScaledVector(up, -Math.sin(pitch))); camera.quaternion.copy(probe.quaternion);
     /* keep the whole plane between the text and the card, whatever the screen size */
-    let lift = 0; { const floorY = box[1] + 20, focal = H / 2 / Math.tan(camera.fov * rad / 2), reach = chase.distanceTo(pos); probe.position.copy(chase);
+    const slide = W / 2 - (box[2] + box[3]) / 2; let lift = 0; { const floorY = box[1] + 20, focal = H / 2 / Math.tan(camera.fov * rad / 2), reach = chase.distanceTo(pos); probe.position.copy(chase);
       const v = pos.clone().sub(chase).applyQuaternion(qa.copy(camera.quaternion).invert()), y = H / 2 - v.y / -v.z * focal, half = Math.max(span * .16, length * .24) / 1000 / reach * focal; lift = Math.max(0, y + half - floorY); }
     if (blend) {
       const far = mid.clone().multiplyScalar(farAt); probe.position.copy(far); probe.up.copy(north); probe.lookAt(0, 0, 0); camera.quaternion.slerp(qa.copy(probe.quaternion), smooth(.25, 1, blend));
       const rise = Math.exp(Math.log(chase.length() - R) * (1 - blend) + Math.log(far.length() - R) * blend); camera.position.copy(slerp(chase.clone().normalize(), mid, smooth(.45, 1, blend))).multiplyScalar(R + rise);
-      const s = smooth(.4, 1, blend); camera.setViewOffset(W, H, shift[0] * s, shift[1] * s + lift * (1 - s), W, H);
-    } else { camera.position.copy(chase); if (lift > .5) camera.setViewOffset(W, H, 0, lift, W, H); else if (camera.view) camera.clearViewOffset(); }
+      const s = smooth(.4, 1, blend); camera.setViewOffset(W, H, shift[0] * s + slide * (1 - s), shift[1] * s + lift * (1 - s), W, H);
+    } else { camera.position.copy(chase); if (lift > .5 || slide) camera.setViewOffset(W, H, slide, lift, W, H); else if (camera.view) camera.clearViewOffset(); }
     eye.copy(camera.position); const high = Math.max(.001, eye.length() - R), clear = Math.max(.002, high - groundAt(eye.clone().normalize()) / 1000);
     camera.near = clamp(clear * .18, .004, 2500); camera.far = Math.sqrt(eye.lengthSq() - R * R) + 700; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     S.cam.value.copy(eye).divideScalar(R); S.high.value = high; toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon.at).multiplyScalar(60.3).sub(S.cam.value).normalize();

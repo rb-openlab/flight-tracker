@@ -49,7 +49,6 @@ canvas.on { opacity: 1; }
 .shade { position: absolute; inset: 0 0 auto; height: 320px; background: linear-gradient(rgba(5,8,28,.78) 50%, transparent); opacity: 0; transition: opacity .5s; pointer-events: none; }
 .wide .shade { opacity: 1; }
 
-.status { display: none; }
 .ui { position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: space-between; pointer-events: none;
   padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
 .ui button, .ui input { pointer-events: auto; }
@@ -148,7 +147,7 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 #results .label { flex: none; }
 #results li.trip-row { display: flex; }
 #results li.trip-row button:last-child { width: 48px; flex: none; padding: 0; justify-content: center; }
-#results button:hover { background: var(--field); }
+#results button:hover, #results button[aria-current] { background: var(--field); }
 #results button:focus-visible { outline-offset: -2px; }
 #results button:disabled { opacity: .5; cursor: default; }
 #results button[aria-busy] .label { visibility: hidden; }
@@ -159,17 +158,36 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 #sources a { color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
-/* Larger screens: show the app at phone size */
+/* Tablets: details in one row, search as a centred window */
 @media (min-width: 600px) {
-  dialog { inset: 0; border-radius: 32px; }
-  .app { width: 390px; height: min(844px, calc(100dvh - 48px)); border-radius: 56px; box-shadow: 0 0 0 8px #05060c, 0 0 0 9px rgba(255,255,255,.22), 0 40px 96px rgba(0,0,0,.45); }
-  .status { position: absolute; inset: 0 0 auto; height: 56px; padding: 0 32px; display: flex; justify-content: space-between; align-items: center; font-weight: 500; pointer-events: none; }
-  .status::after { content: ""; position: absolute; left: 50%; top: 12px; width: 120px; height: 32px; margin-left: -60px; border-radius: 16px; background: #000; }
-  .status svg { width: 24px; height: 16px; }
-  .ui { padding-top: 56px; }
+  dialog { inset: 0; max-width: 480px; border-radius: 32px; }
+  .ui { padding: 24px; }
+  .cards { width: 100%; max-width: 1040px; margin-inline: auto; grid-template-columns: minmax(0, 1fr) 224px; }
+  .trip { grid-column: 1; grid-row: 1 / 3; padding: 24px; }
+}
+/* Phones on their side: details on the right */
+@media (min-width: 600px) and (max-height: 500px) {
+  .ui { padding: 16px; }
+  .hero { padding-top: 8px; }
+  .cards { position: absolute; right: 16px; bottom: 16px; width: 336px; grid-template-columns: 1fr 1fr; }
+  .trip { grid-column: 1 / -1; grid-row: auto; padding: 16px; }
+  .tile { padding-block: 8px; }
+}
+/* Computers: search stays open on the left, the view fills the rest. Keep in step with "desk" in the script */
+@media (min-width: 1024px) and (min-height: 560px) {
+  .app { --side: 392px; }
+  .ui { left: var(--side); }
+  .bar { position: absolute; top: 24px; right: 24px; gap: 8px; }
+  .bar #pill { order: -1; }
+  .hero { padding: 0 0 0 8px; max-width: calc(100% - 256px); }
+  .toast { left: calc(var(--side) + 16px); }
+  #finder { position: absolute; inset: 24px auto 24px 24px; margin: 0; width: 368px; height: auto; padding: 16px 16px 0; border-radius: 24px;
+    background: color-mix(in srgb, var(--sheet) 88%, transparent); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); box-shadow: var(--shadow); transition: background-color .4s, color .4s; }
+  #close { display: none; }
+  .glass:is(button):hover { background: var(--sheet); }
 }
 @media (max-width: 359px) { .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
-@media (max-height: 640px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
+@media (max-height: 640px) and (max-width: 1023px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
@@ -182,18 +200,14 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   <div class="shade" aria-hidden="true"></div>
   <div class="dest" id="dest" aria-hidden="true"><b></b><span id="destCode"></span></div>
 
-  <div class="status" aria-hidden="true"><span id="clock"></span>
-    <svg viewBox="0 0 24 16" fill="none" stroke="currentColor" stroke-width="1.5"><rect x="1" y="3" width="19" height="10" rx="3"/><rect x="3.5" y="5.5" width="11" height="5" rx="1" fill="currentColor" stroke="none"/><path d="M22.5 6.5v3"/></svg>
-  </div>
-
   <div class="ui">
     <div>
       <div class="bar">
-        <button class="glass round" id="view" aria-pressed="false" aria-label="Show whole route">
+        <button class="glass round" id="view" aria-pressed="false" aria-label="Show whole route" title="Show whole route">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.6 2.4 3.6 5.300 3.600 8.500s-1 6.100-3.600 8.500c-2.600-2.400-3.600-5.300-3.600-8.500s1-6.100 3.600-8.500z"/></svg>
         </button>
         <button class="glass pill" id="pill"><span class="dot" id="dot" hidden></span><span id="pillText">Search</span><svg id="chevron" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg></button>
-        <button class="glass round" id="share" aria-label="Share flight">
+        <button class="glass round" id="share" aria-label="Share flight" title="Share flight">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.500V4M8.500 7 12 3.500 15.500 7M8 10.500H6.500v9h11v-9H16"/></svg>
         </button>
       </div>
@@ -396,7 +410,6 @@ $('takeoff').addEventListener('click', () => play('takeoff')); $('landing').addE
 const age = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 
 function paint() {
-  $('clock').textContent = clock(Date.now());
   if (!flight) return;
   if (show3d) return paintShow();
   const p = place * 100, live = liveAt();
@@ -429,7 +442,7 @@ function paint() {
   $('scrub').setAttribute('aria-valuetext', mins ? `${h} hours ${m} minutes to ${flight.to.city}` : `Landed in ${flight.to.city}`);
   $('pillText').textContent = scrubbing ? 'Back to live' : flight.label;
   $('pill').setAttribute('aria-label', scrubbing ? 'Back to live' : `${flight.label}. Choose another flight`);
-  $('dot').hidden = scrubbing; $('chevron').style.display = scrubbing ? 'none' : '';
+  $('dot').hidden = scrubbing; $('chevron').style.display = scrubbing || desk.matches ? 'none' : '';
   $('dot').classList.toggle('old', heard > 900);
   const odd = scrubbing ? null : unusual(); $('notice').hidden = !odd; if (odd) { $('notice').textContent = odd[0]; $('notice').classList.toggle('bad', odd[1]); }
 }
@@ -463,7 +476,7 @@ $('view').addEventListener('click', () => {
   if (show3d) stopShow();
   overview = !overview;
   $('view').setAttribute('aria-pressed', overview);
-  $('view').setAttribute('aria-label', overview ? 'Show plane' : 'Show whole route');
+  $('view').title = overview ? 'Show plane' : 'Show whole route'; $('view').setAttribute('aria-label', $('view').title);
 });
 let toastTimer;
 function toast(text, ms = 2400) { $('toast').textContent = text; $('toast').classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('on'), ms); }
@@ -539,15 +552,24 @@ $('locate').addEventListener('click', () => {
 let featured = [];
 function feature() {                                  // long-haul jets from different airlines, shuffled
   const seen = {}, now = Date.now() / 1000;
-  featured = sky.filter(p => JUMBOS.has(p.type) && AIRLINES[p.callsign.slice(0, 3)] && /^\D{3}\d{1,4}$/.test(p.callsign) && p.alt > 8500 && now - p.seen < 5400)
+  featured = sky.filter(p => p.leg && JUMBOS.has(p.type) && AIRLINES[p.callsign.slice(0, 3)] && /^\D{3}\d{1,4}$/.test(p.callsign) && p.alt > 8500 && now - p.seen < 5400)
     .map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]).filter(p => (seen[p.callsign.slice(0, 3)] = (seen[p.callsign.slice(0, 3)] ?? 0) + 1) < 3);
 }
-let tab = 'flight';
+let tab = 'flight', failed = false;
+const desk = matchMedia('(min-width: 1024px) and (min-height: 560px)');   // on computers the finder is a panel that stays open
+function dock() {
+  $('finder').close(); if (!desk.matches) return;
+  const had = document.activeElement; fillPlaces(); setTab(tab); $('finder').show();
+  if (document.activeElement !== had) document.activeElement.blur();      // opening the panel should not take the keyboard
+}
+desk.addEventListener('change', dock);
+addEventListener('keydown', e => { if (e.key === '/' && !e.metaKey && !e.ctrlKey && !/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) && !$('about').open) { e.preventDefault(); openFinder(); } });
+const mark = () => { for (const b of $('results').querySelectorAll('[data-flight]')) if (b.dataset.flight === flight?.callsign) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); };
 const count = (n, word = 'flight') => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
 function flightRow(p, note) {
   const li = document.createElement('li'), b = document.createElement('button'), left = document.createElement('span'), name = document.createElement('b'), way = document.createElement('small'), info = document.createElement('span');
   name.textContent = flightName(p.callsign); way.textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : p.reg ? `Aircraft ${p.reg}` : 'Route not on file'; info.textContent = note ?? TYPES[p.type]?.model ?? p.type; info.className = 'label';
-  left.append(name, way); b.type = 'button'; b.append(left, info); b.addEventListener('click', () => choose(p, b)); li.append(b); return li;
+  left.append(name, way); b.type = 'button'; b.dataset.flight = p.callsign; b.append(left, info); b.addEventListener('click', () => choose(p, b)); li.append(b); return li;
 }
 function tripRow(t) {
   const p = tripFlight(t), li = p ? flightRow(p, 'In the air') : document.createElement('li'), day = t.date ? new Date(t.date + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
@@ -557,7 +579,7 @@ function tripRow(t) {
   li.className = 'trip-row'; li.append(x); return li;
 }
 function list() {
-  let found = [], note = 'Flight positions have not loaded.', rows = null;
+  let found = [], note = failed ? 'Flight positions did not load.' : 'Loading the flights in the air now.', rows = null;
   if (sky.length && tab === 'flight') { found = matches($('query').value); note = !$('query').value.trim() ? `${sky.length.toLocaleString('en-US')} flights in the air. Some long ones:` : found.length ? `${count(found.length)} in the air` : 'Not in the air right now, or out of range of the receivers. Check the number, or try the Route tab.'; }
   if (sky.length && tab === 'route') {
     const { flights, a, b } = between($('from').value, $('to').value); found = flights;
@@ -568,6 +590,7 @@ function list() {
   if (sky.length && tab === 'mine') { const saved = trips.get(); rows = saved.map(tripRow); note = saved.length ? 'Saved on this device only.' : 'Your boarding pass is read on this device and never uploaded. A PNR on its own cannot be looked up: airlines only show bookings on their own sites.'; }
   $('note').textContent = note;
   $('results').replaceChildren(...rows ?? found.slice(0, 60).map(p => flightRow(p, p.far === undefined ? undefined : `${Math.round(p.far)} km away`)));
+  mark();
 }
 function setTab(name) {
   tab = name; document.querySelectorAll('.tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }); document.querySelectorAll('.fields').forEach(f => { f.hidden = f.dataset.for !== name; });
@@ -575,14 +598,17 @@ function setTab(name) {
 }
 document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) setTab(e.target.dataset.tab); });
 document.querySelector('.tabs').addEventListener('keydown', e => { const all = [...e.currentTarget.children], i = all.indexOf(document.activeElement), to = all[i + { ArrowRight: 1, ArrowLeft: -1 }[e.key]]; if (to) { to.focus(); setTab(to.dataset.tab); } });
-function openFinder() {
+function fillPlaces() {
   if (!$('places').children.length && airports) $('places').append(...Object.values(airports).filter(a => a[0]).sort((a, b) => a[1].localeCompare(b[1])).map(a => Object.assign(document.createElement('option'), { value: `${a[1]} (${a[0]})` })));
-  $('query').value = ''; setTab(tab); $('finder').showModal(); $('results').scrollTop = 0;
+}
+function openFinder() {
+  if (desk.matches) { const field = document.querySelector('.fields:not([hidden]) input:not([type=file])'); field.focus(); field.select(); return; }
+  fillPlaces(); $('query').value = ''; setTab(tab); $('finder').showModal(); $('results').scrollTop = 0;
 }
 for (const id of ['query', 'from', 'to', 'nearby']) $(id).addEventListener('input', list);
 $('close').addEventListener('click', () => $('finder').close());
-$('credits').addEventListener('click', () => { $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
-for (const id of ['finder', 'about']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
+$('credits').addEventListener('click', () => { if (!desk.matches) $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
+for (const id of ['finder', 'about']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
 $('search').addEventListener('submit', e => {
   e.preventDefault();
   if (tab !== 'mine') return $('results').querySelector('button')?.click();
@@ -599,18 +625,18 @@ async function choose(p, button) {
   button?.removeAttribute('aria-busy');
   if (mine !== choosing) return;
   if (!route) { $('note').textContent = text; if (button) button.disabled = true; return; }
-  show(p, route); if ($('finder').open) $('finder').close();
+  show(p, route); if (!desk.matches) $('finder').close();
 }
 function show(p, route) {
-  track(p, route);
+  track(p, route); mark();
   scrubbing = false; glide = null; show3d = null; overview = false; $('view').setAttribute('aria-pressed', false); place = liveAt(); revealedAt = 0; since = performance.now();
   $('scene').classList.remove('on');
   document.title = `${flight.label} ${flight.from.city} to ${flight.to.city}`;
   if (location.protocol !== 'file:') history.replaceState(null, '', `?flight=${flight.callsign}`);
 }
 async function start() {
-  try { await loadSky(); } catch (err) { console.error(err); $('lead').textContent = 'Flight positions did not load'; $('sub').textContent = 'Check your connection, then reload the page.'; $('stage').classList.remove('day'); return; }
-  feature();
+  try { await loadSky(); } catch (err) { console.error(err); failed = true; list(); $('lead').textContent = 'Flight positions did not load'; $('sub').textContent = 'Check your connection, then reload the page.'; $('stage').classList.remove('day'); return; }
+  feature(); if (desk.matches) { fillPlaces(); list(); }
   const asked = new URLSearchParams(location.search).get('flight')?.toUpperCase() ?? '';
   if (/^[A-Z0-9]{3,8}$/.test(asked)) {
     const p = matches(asked).find(x => x.callsign === asked || x.callsign === BY_IATA[asked.slice(0, 2)] + asked.slice(2));
@@ -655,7 +681,8 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) { pu
 async function refresh() {                            // pick up new positions while the page is open
   if (document.hidden) return;
   try { await loadSky(); } catch (err) { console.warn(err); return; }
-  if (!featured.length) feature();
+  featured = featured.map(p => sky.find(x => x.hex === p.hex && x.callsign === p.callsign)).filter(Boolean); if (featured.length < 8) feature();
+  if (desk.matches && tab !== 'mine' && !$('results').contains(document.activeElement)) { const at = $('results').scrollTop; list(); $('results').scrollTop = at; }
   const p = flight && sky.find(x => x.hex === flight.hex && x.callsign === flight.callsign);
   if (p) renew(p); else if (flight && landed[flight.callsign]?.[2] > flight.seen) renew({ ...flight }, true);
 }
@@ -681,9 +708,13 @@ const view = {
   get flight() { return flight; }, get f() { return clamp(place, 0, .9995); }, get overview() { return overview; }, get since() { return since; },
   get show() { return show3d?.flown ?? null; }, get seconds() { return show3d?.seconds ?? 0; },
   get ms() { return show3d ? (show3d.kind === 'takeoff' ? Date.now() + (leftNow() - leftAt(0)) * 60000 : Math.max(flight.lands, 0)) + show3d.seconds * 1000 : Date.now() + (leftNow() - leftAt(place)) * 60000; },
-  box() { const b = $('app').getBoundingClientRect(); return [Math.round($('sub').getBoundingClientRect().bottom - b.top + 24), Math.round($('trip').getBoundingClientRect().top - b.top - 40)]; }
+  box() {                                             // the free space for the plane and the route: top, bottom, left, right
+    const b = $('app').getBoundingClientRect(), top = $('sub').getBoundingClientRect().bottom - b.top + 24, trip = $('trip').getBoundingClientRect();
+    if (b.height <= 500 && b.width >= 600) return [top, b.height - 24, 0, trip.left - b.left].map(Math.round);
+    return [top, trip.top - b.top - 40, desk.matches ? $('finder').getBoundingClientRect().right - b.left : 0, b.width].map(Math.round);
+  }
 };
-start();
+dock(); start();
 worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app'), calm, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); } }); })
   .catch(err => { console.error(err); $('stage').classList.remove('day'); toast('The 3D view could not start in this browser.', 6000); });
 (function loop(now) {
@@ -691,7 +722,7 @@ worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app
   if (ground) {
     const i = ground.draw(now, view), d = i.dest;
     $('stage').classList.toggle('day', !!i.light && !i.wide); $('stage').classList.toggle('wide', !!i.wide || !i.light);
-    $('dest').classList.toggle('under', !!i.wide); $('dest').style.opacity = d && revealedAt && d[0] > 16 && d[0] < $('app').clientWidth - 40 ? 1 : 0;
+    $('dest').classList.toggle('under', !!i.wide); $('dest').style.opacity = d && revealedAt && d[0] > 16 + (desk.matches ? 392 : 0) && d[0] < $('app').clientWidth - 40 ? 1 : 0;
     if (d) $('dest').style.transform = `translate(${d[0].toFixed(1)}px, ${(d[1] - 12).toFixed(1)}px)`;
   }
   requestAnimationFrame(loop);

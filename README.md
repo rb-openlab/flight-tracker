@@ -13,6 +13,8 @@ Follow any airline flight in the air right now, from right behind the plane.
 - **Watch the takeoff and landing** on the real runway that best fits the route. These are simulated with typical speeds.
 - **See when something is unusual**: emergency codes, a likely diversion, holding, a landing somewhere else, or lost signal.
 
+It works on phones, tablets and computers. On a computer, search stays open on the left; drag to look around, scroll to zoom, and press `/` to search.
+
 ## How it works
 
 - `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action publishes the result with the site and books its own next run about 5 minutes later. To stop refreshing, disable the workflow in the Actions tab. The page always shows when the plane was last heard.
