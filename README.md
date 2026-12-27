@@ -15,20 +15,14 @@ Follow any airline flight in the air right now, from right behind the plane.
 
 ## How it works
 
-- `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action runs it on a schedule and publishes the result with the site. GitHub often starts scheduled runs late, so the page always shows when the plane was last heard.
+- `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action publishes the result with the site and books its own next run about 5 minutes later. To stop refreshing, disable the workflow in the Actions tab. The page always shows when the plane was last heard.
 - Between updates the page moves each plane forward from its last real position. Planes go silent over oceans; their last position is kept for up to 6 hours.
 - `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
 - Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
 
-## Live backend (optional)
+## Live backend (not in use)
 
-`backend/` is a small Cloudflare Worker that refreshes the flight being followed every 15 seconds. It runs on the free plan:
-
-    cd backend
-    npx wrangler login
-    npx wrangler deploy
-
-Then put the address it prints into `const LIVE = ''` in `index.html`.
+`backend/` is a small Cloudflare Pages worker meant to refresh the flight being followed every 15 seconds. It deploys and runs, but on 27 December 2026 no free source would serve it: adsb.fi blocks requests from Cloudflare, adsb.lol's daily limit was already used up on its shared addresses, and airplanes.live needs a key. With a source that allows it, change the address in `backend/public/_worker.js`, deploy, and put the result into `const LIVE` in `index.html`.
 
 ## Run it locally
 
@@ -37,7 +31,7 @@ Then put the address it prints into `const LIVE = ''` in `index.html`.
 
 ## Credits
 
-- Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence. The live backend uses [adsb.fi](https://adsb.fi/).
+- Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence.
 - Routes and airports: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0. Missing routes are looked up one at a time at [adsbdb](https://www.adsbdb.com/).
 - Runways: [OurAirports](https://ourairports.com/data/), public domain.
 - Satellite imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.

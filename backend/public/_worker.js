@@ -1,4 +1,4 @@
-// Live backend for the flight tracker: a Cloudflare Worker, free plan.
+// Live backend for the flight tracker: a Cloudflare Pages worker, free plan.
 //   GET /flight/<hex>  ->  { flight: [same fields as data.json, without the route], landed: [lat, lon, seen] | null }
 // It asks adsb.fi for one aircraft and shares each answer between all visitors for 10 seconds.
 // adsb.fi allows one public request a second and asks for personal, non-commercial use with a credit.

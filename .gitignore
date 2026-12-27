@@ -4,3 +4,4 @@ data.json
 .graph-indexer/
 airports.json
 .cache/
+.wrangler/
