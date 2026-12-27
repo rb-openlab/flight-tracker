@@ -43,7 +43,8 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
   color: var(--ink); background: var(--backdrop); transition: color .4s;
   font-variant-numeric: tabular-nums;
 }
-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .6s; }
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .5s; cursor: grab; }
+canvas:active { cursor: grabbing; }
 canvas.on { opacity: 1; }
 .shade { position: absolute; inset: 0 0 auto; height: 320px; background: linear-gradient(rgba(5,8,28,.78) 50%, transparent); opacity: 0; transition: opacity .5s; pointer-events: none; }
 .wide .shade { opacity: 1; }
@@ -87,6 +88,10 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 .trip { grid-column: 1 / -1; padding: 16px 16px 16px; }
 .ends { display: flex; justify-content: space-between; gap: 16px; }
 .ends span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.codes button { display: flex; align-items: center; gap: 8px; font-weight: inherit; letter-spacing: inherit; border-radius: 8px; }
+.codes button:disabled { cursor: default; }
+.codes svg { width: 24px; height: 24px; color: var(--accent); }
+.codes button:disabled svg { display: none; }
 .codes { font-size: var(--t-title); line-height: 32px; font-weight: 500; letter-spacing: -.02em; }
 .label { font-size: var(--t-label); line-height: 16px; color: var(--ink-2); }
 .track { position: relative; height: 32px; border-radius: 8px; }
@@ -108,27 +113,50 @@ button:focus-visible, .track:has(input:focus-visible) { outline: 2px solid var(-
 
 .dest.under span { transform: translate(-32px, 24px); }
 
+.notice { width: fit-content; max-width: 100%; margin: 8px 0 0 -8px; padding: 8px 16px; border-radius: 16px; font-size: var(--t-label); line-height: 16px; font-weight: 500; color: #2a1700; background: #ffc66b; }
+.notice.bad { color: #fff; background: #c4312b; }
+.hero .notice { white-space: normal; color: #2a1700; }
+.hero .notice.bad { color: #fff; }
 .toast { position: absolute; left: 16px; right: 16px; top: 248px; margin: auto; width: fit-content; max-width: calc(100% - 32px); padding: 8px 16px; border-radius: 16px; font-size: var(--t-label);
   opacity: 0; transform: translateY(-8px); transition: opacity .2s, transform .2s cubic-bezier(.2,.8,.2,1), background-color .4s; pointer-events: none; }
 .toast.on { opacity: 1; transform: none; }
 /* Finder */
-dialog { position: fixed; inset: auto 0 0; margin: auto; width: 100%; max-width: 390px; height: min(640px, 80dvh); padding: 24px 16px 0; border: 0; border-radius: 32px 32px 0 0;
+dialog { position: fixed; inset: auto 0 0; margin: auto; width: 100%; max-width: 390px; height: min(680px, 88dvh); padding: 24px 16px 0; border: 0; border-radius: 32px 32px 0 0;
   color: var(--ink); background: var(--sheet); overflow: hidden; }
 dialog[open] { display: flex; flex-direction: column; gap: 16px; }
 dialog::backdrop { background: rgba(3,5,20,.5); }
-.finder-top { display: flex; gap: 8px; }
-.finder-top input { flex: 1; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 24px; font: inherit; color: inherit; background: var(--field); }
-.finder-top input::placeholder { color: var(--ink-2); opacity: 1; }
-.finder-top input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.finder-top { display: flex; gap: 8px; align-items: center; }
+.tabs { flex: 1; min-width: 0; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 48px; padding: 4px; border-radius: 24px; background: var(--field); }
+.tabs button { border-radius: 20px; font-size: var(--t-label); font-weight: 500; color: var(--ink-2); }
+.tabs button[aria-selected=true] { background: var(--ink); color: var(--sheet); }
+.fields { display: flex; flex-direction: column; gap: 8px; }
+.fields[hidden] { display: none; }
+.fields input:not([type=file]) { width: 100%; min-width: 0; height: 48px; padding: 0 16px; border: 1px solid var(--rule); border-radius: 24px; font: inherit; color: inherit; background: var(--field); }
+.fields input::placeholder { color: var(--ink-2); opacity: 1; }
+.fields input::-webkit-search-cancel-button { display: none; }
+.fields input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.wide-button { height: 48px; border-radius: 24px; padding: 0 16px; display: flex; align-items: center; justify-content: center; gap: 8px; font-weight: 500; border: 1px solid var(--rule); width: 100%; cursor: pointer; }
+.wide-button.main { background: var(--ink); color: var(--sheet); border: 0; }
+.wide-button:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.wide-button input { position: absolute; width: 1px; height: 1px; opacity: 0; }
 #results { flex: 1; overflow-y: auto; overscroll-behavior: contain; list-style: none; padding: 0; }
 #results button { width: 100%; min-height: 48px; padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; gap: 16px; text-align: left; border-radius: 16px; font-weight: 500; }
+#results span { min-width: 0; }
+#results b { display: block; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#results small { display: block; font-size: var(--t-label); font-weight: 400; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#results .label { flex: none; }
+#results li.trip-row { display: flex; }
+#results li.trip-row button:last-child { width: 48px; flex: none; padding: 0; justify-content: center; }
 #results button:hover { background: var(--field); }
 #results button:focus-visible { outline-offset: -2px; }
 #results button:disabled { opacity: .5; cursor: default; }
 #results button[aria-busy] .label { visibility: hidden; }
 #note { padding: 0 16px; line-height: 24px; }
 .credit { line-height: 24px; padding: 16px 16px max(16px, env(safe-area-inset-bottom)); border-top: 1px solid var(--rule); }
-.credit a { color: inherit; }
+.credit a, .credit button { color: inherit; text-decoration: underline; }
+#sources { flex: 1; overflow-y: auto; padding: 0 16px 24px; list-style: none; display: grid; gap: 16px; align-content: start; line-height: 24px; }
+#sources a { color: inherit; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Larger screens: show the app at phone size */
@@ -141,7 +169,7 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .ui { padding-top: 56px; }
 }
 @media (max-width: 359px) { .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
-@media (max-height: 640px) { .hero { padding-top: 0; } .tile { padding-block: 8px; } }
+@media (max-height: 640px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
@@ -169,12 +197,15 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.500V4M8.500 7 12 3.500 15.500 7M8 10.500H6.500v9h11v-9H16"/></svg>
         </button>
       </div>
-      <div class="hero"><p id="lead">Finding a flight in the air</p><div class="time" id="time"></div><p class="label" id="sub"></p></div>
+      <div class="hero"><p id="lead">Finding a flight in the air</p><div class="time" id="time"></div><p class="label" id="sub"></p><p class="notice" id="notice" role="status" hidden></p></div>
     </div>
 
     <div class="cards">
       <section class="glass trip" id="trip" aria-label="Trip progress">
-        <div class="ends codes"><span id="fromCode">–</span><span id="toCode">–</span></div>
+        <div class="ends codes">
+          <button id="takeoff" type="button" disabled><span id="fromCode">–</span><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" opacity=".2"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg></button>
+          <button id="landing" type="button" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" fill="currentColor" opacity=".2"/><path d="M10 8v8l6-4z" fill="currentColor"/></svg><span id="toCode">–</span></button>
+        </div>
         <div class="track">
           <i class="done" id="done"></i><i class="left" id="left"></i>
           <svg id="thumb" viewBox="0 0 24 24" fill="currentColor"><path d="M22 12c0-.9-1.100-1.500-2.300-1.500h-4.900L10 3H8l2.300 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z"/></svg>
@@ -199,13 +230,39 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   </div>
   <div class="toast glass" id="toast" role="status"></div>
   <dialog id="finder" aria-label="Choose a flight">
-    <form class="finder-top" id="search">
-      <input id="query" type="search" placeholder="Try BA15 or Emirates" aria-label="Flight number or airline" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search">
+    <div class="finder-top">
+      <div class="tabs" role="tablist" aria-label="Search by">
+        <button type="button" role="tab" data-tab="flight" aria-selected="true">Flight</button><button type="button" role="tab" data-tab="route" aria-selected="false">Route</button><button type="button" role="tab" data-tab="near" aria-selected="false">Near</button><button type="button" role="tab" data-tab="mine" aria-selected="false">My trip</button>
+      </div>
       <button class="round" id="close" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button>
+    </div>
+    <form id="search">
+      <div class="fields" data-for="flight"><input id="query" type="search" placeholder="BA15, Emirates or A6-EEO" aria-label="Flight number, airline or aircraft registration" autocomplete="off" autocapitalize="characters" spellcheck="false" enterkeyhint="search"></div>
+      <div class="fields pair" data-for="route" hidden><input id="from" type="search" placeholder="From" aria-label="From: city, airport or country" list="places" autocomplete="off" spellcheck="false"><input id="to" type="search" placeholder="To" aria-label="To: city, airport or country" list="places" autocomplete="off" spellcheck="false"></div>
+      <div class="fields" data-for="near" hidden><input id="nearby" type="search" placeholder="City or airport" aria-label="City or airport" list="places" autocomplete="off" spellcheck="false"><button class="wide-button" id="locate" type="button">Use my location</button></div>
+      <div class="fields" data-for="mine" hidden>
+        <label class="wide-button main">Scan boarding pass<input id="pass" type="file" accept="image/*"></label>
+        <div class="pair"><input id="myFlight" type="text" placeholder="Flight, like EK1" aria-label="Flight number" autocomplete="off" autocapitalize="characters" spellcheck="false"><input id="myRef" type="text" placeholder="PNR (optional)" aria-label="Booking reference, optional" maxlength="7" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+        <button class="wide-button" type="submit">Save my flight</button>
+      </div>
+      <datalist id="places"></datalist>
     </form>
     <p class="label" id="note" role="status"></p>
     <ul id="results"></ul>
-    <p class="credit label">Positions from <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL), routes from <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a>, imagery from NASA. Times are estimates. Not for navigation.</p>
+    <p class="credit label">Positions from <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL). Times are estimates. Not for navigation. <button type="button" id="credits">All credits</button></p>
+  </dialog>
+  <dialog id="about" aria-label="Credits">
+    <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Credits</p><button class="round" id="closeAbout" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
+    <ul id="sources" class="label">
+      <li>Live positions: <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a>, ODbL 1.0</li>
+      <li>Routes and airports: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">Virtual Radar Server</a>, CC0, and <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a></li>
+      <li>Runways: <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a>, public domain</li>
+      <li>Satellite imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
+      <li>Buildings and roads: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></li>
+      <li>Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> on AWS, from SRTM, GMTED, ETOPO1 and others</li>
+      <li>City lights: NASA Black Marble</li>
+      <li>Aircraft models: <a href="https://github.com/Flightradar24/fr24-3d-models" target="_blank" rel="noopener">Flightradar24</a> and the FlightGear project, GPL-2.0</li>
+    </ul>
   </dialog>
 </main>
 </div>
@@ -229,12 +286,18 @@ const flightName = c => { const a = AIRLINES[c.slice(0, 3)]; return a ? `${a.nam
 
 /* ───────── Live data ─────────
    data.json holds every airliner adsb.lol can hear, refreshed by a scheduled GitHub Action. */
-const row = ([hex, callsign, type, lat, lon, alt, kt, track, oat, seen]) => ({ hex, callsign, type, lat, lon, alt: alt * .3048, kmh: kt * 1.852, track, oat, seen });
-let sky = [], skyTime = 0;
+const row = ([hex, callsign, type, lat, lon, alt, kt, track, oat, seen, reg = '', climb = 0, alarm = '', stops = '']) => ({ hex, callsign, type, lat, lon, alt: alt * .3048, kmh: kt * 1.852, track, oat, seen, reg, climb, alarm, stops });
+let sky = [], skyTime = 0, landed = {}, airports = null;
+const grab = async name => { const res = await fetch(`${BASE}${name}?t=${Math.floor(Date.now() / 60000)}`, { signal: AbortSignal.timeout(20000) }); if (!res.ok) throw new Error(`${name} answered ${res.status}`); return res.json(); };
+const nations = new Intl.DisplayNames(['en'], { type: 'region' });
+function airport(icao) {
+  const a = airports?.[icao]; if (!a) return null;
+  const [iata, city, country, lat, lon, elev, runways] = a; return { icao, code: iata || icao, city, country, lat, lon, elev, runways };
+}
 async function loadSky() {
-  const res = await fetch(`${BASE}data.json?t=${Math.floor(Date.now() / 60000)}`, { signal: AbortSignal.timeout(20000) });
-  if (!res.ok) throw new Error('Flight positions answered ' + res.status);
-  const d = await res.json(); sky = d.flights.map(row); skyTime = d.time;
+  const [d, a] = await Promise.all([grab('data.json'), airports ?? grab('airports.json')]);
+  airports = a; sky = d.flights.map(row); skyTime = d.time; landed = d.landed ?? {};
+  for (const p of sky) p.leg = legOf(p, p.stops.split('-').map(airport).filter(Boolean));
 }
 
 const RAD = Math.PI / 180;
@@ -247,24 +310,28 @@ function bearing(a, b) {
   return Math.atan2(y, Math.cos(a.lat * RAD) * Math.sin(b.lat * RAD) - Math.sin(a.lat * RAD) * Math.cos(b.lat * RAD) * Math.cos((b.lon - a.lon) * RAD)) / RAD;
 }
 
-/* Route from adsbdb, checked against where the plane really is */
-const routes = new Map();
-async function routeFor(p) {
-  if (!routes.has(p.callsign)) {
-    const res = await fetch('https://api.adsbdb.com/v0/callsign/' + p.callsign, { signal: AbortSignal.timeout(12000) });
-    if (!res.ok && res.status !== 404) throw new Error('Route lookup answered ' + res.status);
-    routes.set(p.callsign, res.ok ? (await res.json()).response?.flightroute ?? null : null);
-  }
-  const r = routes.get(p.callsign);
-  if (!r) return null;
-  const place = a => ({ code: a.iata_code || a.icao_code, city: a.municipality || a.name, lat: a.latitude, lon: a.longitude });
-  const stops = [r.origin, r.midpoint, r.destination].filter(Boolean).map(place);
+/* A route only counts if it agrees with where the plane is and where it is heading */
+function legOf(p, stops) {
   for (let i = 0; i + 1 < stops.length; i++) {
     const [from, to] = [stops[i], stops[i + 1]], direct = km(from, to), rest = km(p, to);
     const detour = km(from, p) + rest - direct, turn = Math.abs((bearing(p, to) - p.track + 540) % 360 - 180);
-    if (direct > 80 && detour < Math.max(250, direct * .25) && (rest < 200 || km(from, p) < 200 || turn < 75)) return { from, to, label: AIRLINES[p.callsign.slice(0, 3)] ? AIRLINES[p.callsign.slice(0, 3)].iata + p.callsign.slice(3) : /^(?=.?[A-Z])[A-Z0-9]{2}\d/.test(r.callsign_iata ?? '') ? r.callsign_iata : p.callsign };
+    if (direct > 80 && detour < Math.max(250, direct * .25) && (rest < 200 || km(from, p) < 200 || turn < 75)) return { from, to };
   }
   return null;
+}
+const routes = new Map();
+async function routeFor(p) {
+  const known = AIRLINES[p.callsign.slice(0, 3)]; let leg = p.leg, label = known ? known.iata + p.callsign.slice(3) : p.callsign;
+  if (!leg) {                                         // not in the published list: ask adsbdb for this one flight
+    if (!routes.has(p.callsign)) {
+      const res = await fetch('https://api.adsbdb.com/v0/callsign/' + p.callsign, { signal: AbortSignal.timeout(12000) });
+      if (!res.ok && res.status !== 404) throw new Error('Route lookup answered ' + res.status);
+      routes.set(p.callsign, res.ok ? (await res.json()).response?.flightroute ?? null : null);
+    }
+    const r = routes.get(p.callsign); if (!r) return null;
+    leg = legOf(p, [r.origin, r.midpoint, r.destination].filter(Boolean).map(a => airport(a.icao_code) ?? { icao: a.icao_code, code: a.iata_code || a.icao_code, city: a.municipality || a.name, lat: a.latitude, lon: a.longitude, elev: (a.elevation ?? 0) * .3048, runways: [] }));
+  }
+  return leg && { from: leg.from, to: leg.to, label };
 }
 
 /* Time left: great circle plus 3%, at the current speed, slowing over the last 250 km */
@@ -279,19 +346,59 @@ let flight = null, version = 0;
 function track(p, route) {
   const flownKm = km(route.from, p), rest = km(p, route.to), t = timing(p, rest);
   flight = { ...p, ...route, flownKm, total: flownKm + rest, t, lands: p.seen * 1000 + t.minutes(rest) * 60000, version: ++version };
+  const down = landed[p.callsign]; if (down && down[2] >= p.seen && km({ lat: down[0], lon: down[1] }, route.to) < 15) flight.lands = Math.min(flight.lands, down[2] * 1000);
+  firstEta[p.callsign] ??= flight.lands;
+}
+/* Anything unusual, worked out from the plane's own signals each time new data arrives */
+let firstEta = {};                                    // the first arrival estimate this visit, to show how it has moved
+function unusual() {
+  if (!flight) return null;
+  const p = flight, rest = km(p, p.to), gone = km(p, p.from), away = Math.abs((bearing(p, p.to) - p.track + 540) % 360 - 180), down = landed[p.callsign], heard = Date.now() / 1000 - p.seen;
+  if (p.alarm === 'hijack') return ['The crew is signalling unlawful interference (squawk 7500)', true];
+  if (p.alarm === 'emergency') return ['The crew has declared an emergency (squawk 7700)', true];
+  if (p.alarm === 'radio') return ['The crew is signalling a radio failure (squawk 7600)', true];
+  if (down && down[2] >= p.seen) {
+    const at = { lat: down[0], lon: down[1] }; if (km(at, p.to) < 15) return [`On the ground in ${p.to.city}`, false];
+    if (km(at, p.from) < 15) return [`Back on the ground in ${p.from.city}`, true];
+    let best = null; for (const icao in airports) { const a = airport(icao), d = km(at, a); if (d < 12 && (!best || d < best[0])) best = [d, a]; }
+    return [best ? `Landed in ${best[1].city} instead of ${p.to.city}` : `On the ground away from ${p.to.city}`, true];
+  }
+  if (heard > 1200) return p.alt > 7500 && rest > 150 ? [`No signal for ${Math.round(heard / 60)} min, often normal over oceans. Position is estimated`, false] : ['Signal lost near the ground. It may have landed', false];
+  if (rest > 250 && gone > 250 && away > 100) return [`Flying away from ${p.to.city}. It may be diverting`, true];
+  if (rest > 450 && gone > 300 && p.climb < -900 && p.alt < 8500) return ['Descending early. It may be diverting', true];
+  if (rest > 25 && rest < 250 && away > 110 && p.alt < 7000) return [`Turning or holding before ${p.to.city}`, false];
+  const shift = Math.round((p.lands - (firstEta[p.callsign] ?? p.lands)) / 60000);
+  if (Math.abs(shift) >= 5) return [`Now ${Math.abs(shift)} min ${shift > 0 ? 'later' : 'earlier'} than first estimated`, false];
+  return null;
 }
 const leftNow = () => Math.max(0, (flight.lands - Date.now()) / 60000);            // minutes to landing
 const liveAt = () => 1 - flight.t.distance(leftNow()) / flight.total;              // share of the distance flown
 const leftAt = f => flight.t.minutes((1 - f) * flight.total);
 
 /* ───────── Interface ───────── */
-let place = 0, scenePlace = 0, scrubbing = false, intro = false, introFrom = 0, revealedAt = 0, glide = null, overview = false, lastKey = '';
+let place = 0, scrubbing = false, intro = false, revealedAt = 0, since = 0, glide = null, overview = false, lastKey = '';
 const clock = ms => new Date(ms).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+let show3d = null;                                    // takeoff or landing being played: { flown, seconds, state }
+let ground = null;                                    // the 3D world, once it has started
+function play(kind) {
+  if (!flight || !ground) return;
+  intro = false; scrubbing = false; glide = null; overview = false; $('view').setAttribute('aria-pressed', false);
+  const mine = show3d = { kind, flown: ground.fly(kind), seconds: 0, state: 'loading', since: performance.now() };
+  $('scene').classList.remove('on'); lastKey = '';
+  const wait = () => {                                // hold on the runway until the ground has loaded
+    if (show3d !== mine) return;
+    if (performance.now() - mine.since > 900 && (ground.ready() || performance.now() - mine.since > 9000)) { mine.state = 'playing'; $('scene').classList.add('on'); } else setTimeout(wait, 120);
+  };
+  setTimeout(wait, 300);
+}
+function stopShow() { if (!show3d) return; show3d = null; lastKey = ''; place = liveAt(); $('scene').classList.remove('on'); setTimeout(() => $('scene').classList.add('on'), 700); }
+$('takeoff').addEventListener('click', () => play('takeoff')); $('landing').addEventListener('click', () => play('landing'));
 const age = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 
 function paint() {
   $('clock').textContent = clock(Date.now());
   if (!flight) return;
+  if (show3d) return paintShow();
   const p = place * 100, live = liveAt();
   $('done').style.width = `max(0px, calc(${p}% - 14px))`;
   $('left').style.width = `max(0px, calc(${100 - p}% - 14px))`;
@@ -299,7 +406,7 @@ function paint() {
   const left = scrubbing ? leftAt(place) : leftNow(), mins = Math.ceil(left - 1e-6), h = Math.floor(mins / 60), m = mins % 60;
   const heard = Math.max(0, Date.now() / 1000 - flight.seen), distance = Math.round((1 - place) * flight.total / 10) * 10;
   const at = Date.now() + (leftAt(live) - left) * 60000;
-  const key = [flight.version, mins, scrubbing, age(heard), distance, scrubbing && clock(at)].join();
+  const key = [flight.version, mins, scrubbing, age(heard), distance, Math.round((ground?.info().alt ?? 0) / 30), scrubbing && clock(at)].join();
   if (key === lastKey) return;
   lastKey = key;
   const small = u => Object.assign(document.createElement('small'), { textContent: u });
@@ -307,32 +414,53 @@ function paint() {
   $('time').replaceChildren(...(mins ? [...(h ? [String(h), small('h')] : []), h ? String(m).padStart(2, '0') : String(m), small('m')] : [clock(flight.lands)]));
   $('time').classList.toggle('clock', !mins);
   $('sub').textContent = scrubbing ? `Around ${clock(at)} your time` : (mins ? `Lands ${clock(flight.lands)} your time · ` : '') + `Seen ${age(heard)}`;
-  const known = !scrubbing && mins > 0, n = x => Math.round(x).toLocaleString('en-US');
+  const known = !scrubbing && mins > 0, high = Math.max(0, ground?.info().alt ?? flight.alt), n = x => Math.round(x).toLocaleString('en-US');
   $('speed').textContent = known ? `${n(flight.kmh)} km/h` : '–';
-  $('alt').textContent = known ? `${n(flight.alt / 10) === '0' ? 0 : n(Math.round(flight.alt / 10) * 10)} m` : '–';
+  $('alt').textContent = known || (scrubbing && ground) ? `${n(Math.round(high / 10) * 10)} m` : '–';
   $('thirdName').textContent = flight.oat === null ? 'Heading' : 'Outside';
   $('third').textContent = !known ? '–' : flight.oat === null ? `${flight.track}°` : `${String(flight.oat).replace('-', '−')}°C`;
   $('maker').textContent = TYPES[flight.type]?.maker ?? 'Aircraft'; $('model').textContent = TYPES[flight.type]?.model ?? flight.type;
   $('togo').textContent = `${distance.toLocaleString('en-US')} km`;
   $('fromCode').textContent = flight.from.code; $('toCode').textContent = $('destCode').textContent = flight.to.code;
   $('fromCity').textContent = flight.from.city; $('toCity').textContent = flight.to.city;
-  $('scrub').disabled = false;
+  $('scrub').disabled = $('takeoff').disabled = $('landing').disabled = false;
+  $('takeoff').setAttribute('aria-label', `${flight.from.code}. Watch the takeoff from ${flight.from.city}`); $('landing').setAttribute('aria-label', `${flight.to.code}. Watch the landing in ${flight.to.city}`);
   if (document.activeElement !== $('scrub') || !scrubbing) $('scrub').value = Math.round(place * 1000);
   $('scrub').setAttribute('aria-valuetext', mins ? `${h} hours ${m} minutes to ${flight.to.city}` : `Landed in ${flight.to.city}`);
   $('pillText').textContent = scrubbing ? 'Back to live' : flight.label;
   $('pill').setAttribute('aria-label', scrubbing ? 'Back to live' : `${flight.label}. Choose another flight`);
   $('dot').hidden = scrubbing; $('chevron').style.display = scrubbing ? 'none' : '';
-  $('dot').classList.toggle('old', heard > 1800);
+  $('dot').classList.toggle('old', heard > 900);
+  const odd = scrubbing ? null : unusual(); $('notice').hidden = !odd; if (odd) { $('notice').textContent = odd[0]; $('notice').classList.toggle('bad', odd[1]); }
 }
 
-$('scrub').addEventListener('input', e => { intro = false; scrubbing = true; glide = null; place = e.target.value / 1000; });
+function paintShow() {
+  const { kind, flown, seconds } = show3d, i = ground?.info() ?? {}, off = kind === 'takeoff', key = `${kind}${Math.round(seconds * 5)}${show3d.state}`;
+  if (key === lastKey) return; lastKey = key;
+  $('notice').hidden = true;
+  const small = u => Object.assign(document.createElement('small'), { textContent: u }), up = Math.round((i.agl ?? 0) / (i.agl > 100 ? 10 : 1)) * (i.agl > 100 ? 10 : 1);
+  $('lead').textContent = `${off ? 'Taking off from' : 'Landing in'} ${flown.place.city}`; $('time').classList.remove('clock');
+  const loading = show3d.state === 'loading'; $('time').replaceChildren(loading ? '–' : up.toLocaleString('en-US'), small('m up'));
+  $('sub').textContent = loading ? 'Loading the airport' : `${flown.run.name ? `Runway ${flown.run.name} · ` : ''}Simulated with typical speeds`;
+  $('speed').textContent = loading ? '–' : `${Math.round(i.speed ?? 0)} km/h`; $('alt').textContent = loading ? '–' : `${Math.round(i.alt ?? 0).toLocaleString('en-US')} m`;
+  $('thirdName').textContent = 'Heading'; $('third').textContent = `${Math.round((bearingOf(flown.run) + 360) % 360)}°`;
+  $('togo').textContent = `${(off ? Math.round(flight.total / 10) * 10 : 0).toLocaleString('en-US')} km`;
+  const at = off ? 0 : 100; $('done').style.width = `max(0px, calc(${at}% - 14px))`; $('left').style.width = `max(0px, calc(${100 - at}% - 14px))`; $('thumb').style.left = off ? '12px' : 'calc(100% - 12px)'; $('scrub').value = at * 10;
+  $('pillText').textContent = 'Back to live'; $('pill').setAttribute('aria-label', 'Back to live'); $('dot').hidden = true; $('chevron').style.display = 'none';
+}
+const bearingOf = r => { const lat = v => Math.asin(v.y) / RAD, lon = v => Math.atan2(-v.z, v.x) / RAD, b = r.a.clone().addScaledVector(r.dir, .001).normalize(); return bearing({ lat: lat(r.a), lon: lon(r.a) }, { lat: lat(b), lon: lon(b) }); };
+
+$('scrub').addEventListener('change', e => { if (e.target.value <= 4) play('takeoff'); else if (e.target.value >= 996) play('landing'); });
+$('scrub').addEventListener('input', e => { intro = false; if (show3d) { show3d = null; $('scene').classList.add('on'); } scrubbing = true; glide = null; place = e.target.value / 1000; });
 $('pill').addEventListener('click', () => {
+  if (show3d) return stopShow();
   if (!scrubbing) return openFinder();
   scrubbing = false;
   if (!calm) glide = { from: place, start: performance.now() };
   $('scrub').focus({ preventScroll: true });
 });
 $('view').addEventListener('click', () => {
+  if (show3d) stopShow();
   overview = !overview;
   $('view').setAttribute('aria-pressed', overview);
   $('view').setAttribute('aria-label', overview ? 'Show plane' : 'Show whole route');
@@ -349,34 +477,119 @@ $('share').addEventListener('click', async () => {
 });
 
 /* Flight finder */
+const plainText = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 function matches(text) {
-  const q = text.toUpperCase().replace(/[\s-]/g, ''), words = text.trim().toLowerCase();
+  const q = text.toUpperCase().replace(/[\s-]/g, ''), words = plainText(text);
   if (!q) return featured.slice(0, 40);
-  const m = q.match(/^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4}[A-Z]?)$/), exact = m && BY_IATA[m[1]] ? BY_IATA[m[1]] + m[2] : q;
+  const m = q.match(/^([A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4}[A-Z]?)$/), exact = m && BY_IATA[m[1]] ? BY_IATA[m[1]] + m[2] : q;
   const named = new Set(Object.keys(AIRLINES).filter(k => AIRLINES[k].name.toLowerCase().startsWith(words) || AIRLINES[k].iata === q));
-  return sky.filter(p => p.callsign.startsWith(exact) || named.has(p.callsign.slice(0, 3)) || flightName(p.callsign).toLowerCase().startsWith(words))
-    .sort((a, b) => (b.callsign === exact) - (a.callsign === exact) || a.callsign.length - b.callsign.length || a.callsign.localeCompare(b.callsign)).slice(0, 40);
+  return sky.filter(p => p.callsign.startsWith(exact) || named.has(p.callsign.slice(0, 3)) || flightName(p.callsign).toLowerCase().startsWith(words) || (q.length > 2 && p.reg.replace('-', '').startsWith(q)))
+    .sort((a, b) => (b.callsign === exact) - (a.callsign === exact) || !!b.leg - !!a.leg || a.callsign.length - b.callsign.length || a.callsign.localeCompare(b.callsign));
 }
+/* Turn "London", "LHR", "London (LHR)" or "India" into a set of airports */
+function placesFor(text) {
+  const t = plainText(text), code = (text.match(/\(([A-Z]{3,4})\)\s*$/i)?.[1] ?? text.trim()).toUpperCase(); if (!t) return null;
+  const all = Object.entries(airports ?? {}), pick = test => new Set(all.filter(test).map(x => x[0]));
+  let set = pick(([icao, a]) => icao === code || a[0] === code); if (set.size) return set;
+  set = pick(([, a]) => plainText(nations.of(a[2]) ?? '') === t); if (set.size) return set;
+  set = pick(([, a]) => plainText(a[1]).split(/[\s,(/-]+/).join(' ').startsWith(t)); if (set.size) return set;
+  return pick(([, a]) => plainText(a[1]).includes(t) || (t.length > 3 && plainText(nations.of(a[2]) ?? '').startsWith(t)));
+}
+function between(from, to) {
+  const a = placesFor(from), b = placesFor(to); if (!a && !b) return { flights: [], a, b };
+  return { a, b, flights: sky.filter(p => p.leg && (!a || a.has(p.leg.from.icao)) && (!b || b.has(p.leg.to.icao))).sort((x, y) => km(x, x.leg.to) - km(y, y.leg.to)) };
+}
+let here = null;                                      // set only when the visitor taps "Use my location"; never leaves the page
+function around() {
+  const set = placesFor($('nearby').value), spots = set ? [...set].map(airport) : here ? [here] : []; if (!spots.length) return { flights: [], none: !!set };
+  return { flights: sky.map(p => [Math.min(...spots.map(s => km(p, s))), p]).filter(x => x[0] < 250).sort((a, b) => a[0] - b[0]).map(([d, p]) => ({ ...p, far: d })) };
+}
+
+/* My trips stay in this browser */
+const trips = { get() { try { return JSON.parse(localStorage.getItem('trips') ?? '[]'); } catch { return []; } }, set(list) { try { localStorage.setItem('trips', JSON.stringify(list.slice(0, 12))); } catch { toast('This browser does not allow saving trips'); } } };
+const flightCode = text => { const m = text.toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4}[A-Z]?)$/); return m && (BY_IATA[m[1]] || AIRLINES[m[1]]) ? (AIRLINES[m[1]]?.iata ?? m[1]) + m[2] : null; };
+function tripFlight(t) {                              // by number first, then the same airline on the same route
+  const icao = BY_IATA[t.flight.slice(0, 2)], exact = sky.find(p => p.callsign === icao + t.flight.slice(2)); if (exact) return exact;
+  const same = t.from && t.to ? sky.filter(p => p.callsign.startsWith(icao) && p.leg?.from.code === t.from && p.leg?.to.code === t.to) : []; return same.length === 1 ? same[0] : null;
+}
+function saveTrip(t) { trips.set([t, ...trips.get().filter(x => x.flight !== t.flight || x.date !== t.date)]); }
+/* IATA boarding pass barcode, first leg: name 2-21, PNR 23-29, from 30-32, to 33-35, airline 36-38, flight 39-43, day of year 44-46, seat 48-51 */
+function readPass(text) {
+  if (!/^M\d/.test(text) || text.length < 58) return null;
+  const cut = (a, b) => text.slice(a, b).trim(), day = +cut(44, 47), flight = flightCode(cut(36, 39) + cut(39, 44)); if (!flight || !day) return null;
+  const now = new Date(), dates = [-1, 0, 1].map(y => new Date(now.getFullYear() + y, 0, day)), date = dates.sort((a, b) => Math.abs(a - now) - Math.abs(b - now))[0];
+  return { flight, ref: cut(23, 30), from: cut(30, 33), to: cut(33, 36), seat: cut(48, 52).replace(/^0+/, ''), date: `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}` };
+}
+async function scan(file) {                           // read on this device; the picture is not uploaded
+  const { readBarcodes } = await import('https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/dist/es/reader/index.js');
+  for (const b of await readBarcodes(file, { formats: ['PDF417', 'Aztec', 'QRCode', 'DataMatrix'], tryHarder: true, maxNumberOfSymbols: 4 })) { const t = readPass(b.text); if (t) return t; }
+  return null;
+}
+$('pass').addEventListener('change', async e => {
+  const file = e.target.files[0]; e.target.value = ''; if (!file) return; $('note').textContent = 'Reading the boarding pass…';
+  let t = null; try { t = await scan(file); } catch (err) { console.error(err); list(); $('note').textContent = 'The barcode reader did not load. Type your flight number instead.'; return; }
+  if (!t) { list(); $('note').textContent = 'No boarding pass barcode found. Try a sharper, closer photo, or type your flight number.'; return; }
+  saveTrip(t); list(); const p = tripFlight(t); if (p) choose(p);
+});
+$('locate').addEventListener('click', () => {
+  $('note').textContent = 'Finding where you are…';
+  navigator.geolocation?.getCurrentPosition(g => { here = { lat: g.coords.latitude, lon: g.coords.longitude }; $('nearby').value = ''; list(); }, () => { $('note').textContent = 'Your location is not available. Type a city instead.'; }, { timeout: 10000 });
+});
+
 let featured = [];
 function feature() {                                  // long-haul jets from different airlines, shuffled
   const seen = {}, now = Date.now() / 1000;
   featured = sky.filter(p => JUMBOS.has(p.type) && AIRLINES[p.callsign.slice(0, 3)] && /^\D{3}\d{1,4}$/.test(p.callsign) && p.alt > 8500 && now - p.seen < 5400)
     .map(p => [Math.random(), p]).sort((a, b) => a[0] - b[0]).map(x => x[1]).filter(p => (seen[p.callsign.slice(0, 3)] = (seen[p.callsign.slice(0, 3)] ?? 0) + 1) < 3);
 }
-function list() {
-  const found = matches($('query').value);
-  $('note').textContent = !sky.length ? 'Flight positions have not loaded.' : found.length ? ($('query').value.trim() ? `${found.length}${found.length === 40 ? '+' : ''} in the air` : `${sky.length.toLocaleString('en-US')} flights in the air. Some long ones:`) : 'Not in the air right now, or out of range of the receivers. Check the number, or try an airline name.';
-  $('results').replaceChildren(...found.map(p => {
-    const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), info = document.createElement('span');
-    name.textContent = flightName(p.callsign); info.textContent = TYPES[p.type]?.model ?? p.type; info.className = 'label';
-    b.type = 'button'; b.append(name, info); b.addEventListener('click', () => choose(p, b)); li.append(b); return li;
-  }));
+let tab = 'flight';
+const count = (n, word = 'flight') => `${n.toLocaleString('en-US')} ${word}${n === 1 ? '' : 's'}`;
+function flightRow(p, note) {
+  const li = document.createElement('li'), b = document.createElement('button'), left = document.createElement('span'), name = document.createElement('b'), way = document.createElement('small'), info = document.createElement('span');
+  name.textContent = flightName(p.callsign); way.textContent = p.leg ? `${p.leg.from.city} to ${p.leg.to.city}` : p.reg ? `Aircraft ${p.reg}` : 'Route not on file'; info.textContent = note ?? TYPES[p.type]?.model ?? p.type; info.className = 'label';
+  left.append(name, way); b.type = 'button'; b.append(left, info); b.addEventListener('click', () => choose(p, b)); li.append(b); return li;
 }
-function openFinder() { $('query').value = ''; list(); $('finder').showModal(); $('results').scrollTop = 0; }
-$('query').addEventListener('input', list);
+function tripRow(t) {
+  const p = tripFlight(t), li = p ? flightRow(p, 'In the air') : document.createElement('li'), day = t.date ? new Date(t.date + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
+  if (!p) { const b = document.createElement('button'), left = document.createElement('span'), name = document.createElement('b'), way = document.createElement('small'), info = document.createElement('span'); name.textContent = t.flight; info.textContent = 'Not in the air'; info.className = 'label'; left.append(name, way); b.type = 'button'; b.append(left, info); b.addEventListener('click', () => { $('note').textContent = `${t.flight} is not in the air right now. It will open by itself here once it is flying.`; }); li.append(b); }
+  li.querySelector('small').textContent = [t.from && `${t.from} to ${t.to}`, day, t.seat && `Seat ${t.seat}`, t.ref && `PNR ${t.ref}`].filter(Boolean).join(' · ') || 'Saved on this device';
+  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', `Remove ${t.flight}`); x.textContent = '×'; x.addEventListener('click', () => { trips.set(trips.get().filter(y => y.flight !== t.flight || y.date !== t.date)); list(); });
+  li.className = 'trip-row'; li.append(x); return li;
+}
+function list() {
+  let found = [], note = 'Flight positions have not loaded.', rows = null;
+  if (sky.length && tab === 'flight') { found = matches($('query').value); note = !$('query').value.trim() ? `${sky.length.toLocaleString('en-US')} flights in the air. Some long ones:` : found.length ? `${count(found.length)} in the air` : 'Not in the air right now, or out of range of the receivers. Check the number, or try the Route tab.'; }
+  if (sky.length && tab === 'route') {
+    const { flights, a, b } = between($('from').value, $('to').value); found = flights;
+    const lost = [a && !a.size && $('from').value, b && !b.size && $('to').value].filter(Boolean);
+    note = !a && !b ? 'Enter one or both. Cities, airport codes and countries all work.' : lost.length ? `No airport found for “${lost[0].trim()}”.` : flights.length ? `${count(flights.length)} in the air, next to land first` : 'No flights on this route are in the air right now.';
+  }
+  if (sky.length && tab === 'near') { const r = around(); found = r.flights; note = r.none ? `No airport found for “${$('nearby').value.trim()}”.` : !$('nearby').value.trim() && !here ? 'See what is flying within 250 km of any city.' : found.length ? `${count(found.length)} within 250 km, nearest first` : 'Nothing within 250 km right now.'; }
+  if (sky.length && tab === 'mine') { const saved = trips.get(); rows = saved.map(tripRow); note = saved.length ? 'Saved on this device only.' : 'Your boarding pass is read on this device and never uploaded. A PNR on its own cannot be looked up: airlines only show bookings on their own sites.'; }
+  $('note').textContent = note;
+  $('results').replaceChildren(...rows ?? found.slice(0, 60).map(p => flightRow(p, p.far === undefined ? undefined : `${Math.round(p.far)} km away`)));
+}
+function setTab(name) {
+  tab = name; document.querySelectorAll('.tabs button').forEach(b => { b.setAttribute('aria-selected', b.dataset.tab === name); b.tabIndex = b.dataset.tab === name ? 0 : -1; }); document.querySelectorAll('.fields').forEach(f => { f.hidden = f.dataset.for !== name; });
+  list(); $('results').scrollTop = 0;
+}
+document.querySelector('.tabs').addEventListener('click', e => { if (e.target.dataset.tab) setTab(e.target.dataset.tab); });
+document.querySelector('.tabs').addEventListener('keydown', e => { const all = [...e.currentTarget.children], i = all.indexOf(document.activeElement), to = all[i + { ArrowRight: 1, ArrowLeft: -1 }[e.key]]; if (to) { to.focus(); setTab(to.dataset.tab); } });
+function openFinder() {
+  if (!$('places').children.length && airports) $('places').append(...Object.values(airports).filter(a => a[0]).sort((a, b) => a[1].localeCompare(b[1])).map(a => Object.assign(document.createElement('option'), { value: `${a[1]} (${a[0]})` })));
+  $('query').value = ''; setTab(tab); $('finder').showModal(); $('results').scrollTop = 0;
+}
+for (const id of ['query', 'from', 'to', 'nearby']) $(id).addEventListener('input', list);
 $('close').addEventListener('click', () => $('finder').close());
-$('finder').addEventListener('click', e => { if (e.target === $('finder')) $('finder').close(); });
-$('search').addEventListener('submit', e => { e.preventDefault(); const p = matches($('query').value)[0]; if (p) choose(p, $('results').querySelector('button')); });
+$('credits').addEventListener('click', () => { $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
+for (const id of ['finder', 'about']) $(id).addEventListener('click', e => { if (e.target === $(id)) $(id).close(); });
+$('search').addEventListener('submit', e => {
+  e.preventDefault();
+  if (tab !== 'mine') return $('results').querySelector('button')?.click();
+  const ref = $('myRef').value.trim().toUpperCase(), code = flightCode($('myFlight').value);
+  if (!code) { $('note').textContent = $('myFlight').value.trim() ? 'That does not look like an airline flight number. Use the airline code and number, like EK1.' : ref ? 'Add the flight number too, like EK1. It is in your booking email, next to the PNR.' : 'Enter your flight number, like EK1.'; $('myFlight').focus(); return; }
+  const t = { flight: code, ref }; saveTrip(t); $('myFlight').value = $('myRef').value = ''; list(); const p = tripFlight(t); if (p) choose(p);
+});
 let choosing = 0;
 async function choose(p, button) {
   const mine = ++choosing;
@@ -390,7 +603,7 @@ async function choose(p, button) {
 }
 function show(p, route) {
   track(p, route);
-  scrubbing = false; glide = null; place = liveAt(); introFrom = Math.max(0, place - .45); intro = !calm; revealedAt = 0;
+  scrubbing = false; glide = null; show3d = null; overview = false; $('view').setAttribute('aria-pressed', false); place = liveAt(); revealedAt = 0; since = performance.now();
   $('scene').classList.remove('on');
   document.title = `${flight.label} ${flight.from.city} to ${flight.to.city}`;
   if (location.protocol !== 'file:') history.replaceState(null, '', `?flight=${flight.callsign}`);
@@ -404,323 +617,81 @@ async function start() {
     try { const r = p && await routeFor(p); if (r) return show(p, r); } catch (err) { console.error(err); }
     toast(`${asked} is not in the air right now, so here is another flight`, 6000);
   }
-  for (const p of featured.slice(0, 12)) {
+  for (const t of trips.get()) {                      // your own flight first, if it is flying
+    const p = tripFlight(t), days = t.date ? Math.abs(Date.now() - new Date(t.date + 'T12:00')) / 864e5 : 0;
+    try { const r = p && days < 2 && await routeFor(p); if (r) return show(p, r); } catch (err) { console.error(err); }
+  }
+  /* otherwise a long flight in daylight, where there is the most to see */
+  const sun = await worldModule.then(m => { const at = m.skyAt(Date.now()).sun.at; return p => m.onGlobe(p.lat, p.lon).dot(at); }).catch(() => () => 0);
+  for (const p of [...featured].sort((a, b) => (sun(b) > .2) - (sun(a) > .2)).slice(0, 12)) {
     let r = null; try { r = await routeFor(p); } catch (err) { console.error(err); break; }
     if (flight) return;
     if (r && p.kmh > 500 && km(p, r.to) > 900 && km(p, r.from) > 300) return show(p, r);
   }
   $('lead').textContent = 'Choose a flight'; $('stage').classList.remove('day'); $('pillText').textContent = 'Search'; openFinder();
 }
-setInterval(async () => {                             // pick up new positions while the page is open
+/* With a live backend (see backend/), the tracked flight is refreshed every 15 seconds. Without one, positions come from the published file. */
+const LIVE = '';
+async function pull() {
+  if (!LIVE || !flight || document.hidden) return;
+  try {
+    const res = await fetch(`${LIVE}/flight/${flight.hex}`, { signal: AbortSignal.timeout(10000) }); if (!res.ok) throw new Error('Live backend answered ' + res.status);
+    const d = await res.json(); if (d.landed) landed[flight.callsign] = d.landed;
+    if (d.flight?.[0] === flight.hex && d.flight[1] === flight.callsign) renew(row([...d.flight, flight.stops]));
+    else if (d.landed) renew({ ...flight }, true);
+  } catch (err) { console.warn(err); }
+}
+setInterval(pull, 15000);
+function renew(p, force) {
+  if (!flight || !(force || p.seen > flight.seen)) return;
+  const from = place, { from: a, to, label } = flight; track(p, { from: a, to, label });
+  if (!scrubbing && !show3d && !calm) glide = { from, start: performance.now() };
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { pull(); refresh(); } });
+async function refresh() {                            // pick up new positions while the page is open
   if (document.hidden) return;
   try { await loadSky(); } catch (err) { console.warn(err); return; }
   if (!featured.length) feature();
   const p = flight && sky.find(x => x.hex === flight.hex && x.callsign === flight.callsign);
-  if (p && p.seen > flight.seen) { const from = place, { from: a, to, label } = flight; track(p, { from: a, to, label }); if (!scrubbing && !intro && !calm) glide = { from, start: performance.now() }; }
-}, 120000);
+  if (p) renew(p); else if (flight && landed[flight.callsign]?.[2] > flight.seen) renew({ ...flight }, true);
+}
+setInterval(refresh, 60000);
 
+let last = 0;
 function tick(now) {
+  const dt = Math.min(.1, (now - last) / 1000); last = now;
   if (flight) {
     if (glide) {
       const t = clamp((now - glide.start) / 900);
       place = glide.from + (liveAt() - glide.from) * (1 - Math.pow(1 - t, 3));
       if (t === 1) glide = null;
     } else if (!scrubbing) place = liveAt();
-    if (intro) {                                      // numbers are live at once; only the scene flies in
-      const t = revealedAt ? clamp((now - revealedAt) / 4200) : 0;
-      scenePlace = introFrom + (place - introFrom) * (1 - Math.pow(1 - t, 3));
-      if (t === 1) intro = false;
-    } else scenePlace = place;
+    if (show3d?.state === 'playing') { show3d.seconds += dt; if (show3d.seconds > show3d.flown.seconds + 2) stopShow(); }
   }
   paint();
 }
 
-/* ───────── Scene ───────── */
-function reveal() { if (!revealedAt) { revealedAt = performance.now(); $('scene').classList.add('on'); } }
-async function scene() {
-  const THREE = await import('three');
-  const V = (x, y, z) => new THREE.Vector3(x, y, z), rad = Math.PI / 180;
-  const onGlobe = (lat, lon) => V(Math.cos(lat * rad) * Math.cos(lon * rad), Math.sin(lat * rad), -Math.cos(lat * rad) * Math.sin(lon * rad));
-
-  const renderer = new THREE.WebGLRenderer({ canvas: $('scene'), antialias: true });
-  renderer.setPixelRatio(Math.min(2, devicePixelRatio));
-  const world = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, .002, 12);
-
-  /* Real sun position for the moment being shown */
-  const sun = V(1, 0, 0);
-  function placeSun(ms) {
-    const n = ms / 86400000 + 2440587.5 - 2451545, g = (357.528 + .9856003 * n) * rad;
-    const l = (280.46 + .9856474 * n + 1.915 * Math.sin(g) + .02 * Math.sin(2 * g)) * rad, e = 23.439 * rad;
-    const ra = Math.atan2(Math.cos(e) * Math.sin(l), Math.cos(l)) / rad, dec = Math.asin(Math.sin(e) * Math.sin(l)) / rad;
-    sun.copy(onGlobe(dec, ra - (280.46062 + 360.98564737 * n) % 360));
-  }
-
-  const light = /* glsl */`
-    uniform vec3 sun;
-    float dayAt(float s) { return smoothstep(-.10, .16, s); }
-    vec3 horizonLight(float s, float toward) {
-      vec3 c = mix(vec3(.07,.10,.30), vec3(.80,.885,.955), dayAt(s));
-      float dusk = exp(-pow((s - .04) / .20, 2.)) * toward;
-      return mix(c, vec3(1., .63, .40), min(1., dusk * 1.15));
-    }
-    float towardSun(vec3 up, vec3 dir) {
-      vec3 a = normalize(dir - up * dot(dir, up) + 1e-5), b = normalize(sun - up * dot(sun, up) + 1e-5);
-      return .25 + .75 * pow(dot(a, b) * .5 + .5, 2.);
-    }`;
-
-  /* Sky */
-  const sky = new THREE.Mesh(new THREE.SphereGeometry(8, 48, 32), new THREE.ShaderMaterial({
-    side: THREE.BackSide, depthWrite: false, uniforms: { sun: { value: sun } },
-    vertexShader: `varying vec3 dir; void main() { dir = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.); gl_Position = p; }`,
-    fragmentShader: light + /* glsl */`
-      varying vec3 dir;
-      float hash(vec3 p) { p = fract(p * .3183 + .1); p *= 17.; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
-      void main() {
-        vec3 d = normalize(dir), up = normalize(cameraPosition);
-        float dip = acos(1. / length(cameraPosition)), above = max(0., asin(clamp(dot(d, up), -1., 1.)) + dip);
-        above *= 1. + max(0., length(cameraPosition) - 1.12) * 2.;   // the air looks thinner from far away
-        vec3 az = normalize(d - up * dot(d, up) + 1e-5), ground = up * cos(dip) + az * sin(dip);
-        float s = dot(ground, sun), day = smoothstep(.06, .18, dot(up, sun)) * (1. - smoothstep(.15, .5, length(cameraPosition) - 1.)), toward = towardSun(up, az);
-        vec3 zenith = mix(vec3(.020, .036, .150), vec3(.52, .69, .90), day);
-        vec3 c = mix(zenith, horizonLight(s, toward), exp(-above * mix(30., 8., day)));
-        float dusk = exp(-pow((s + .02) / .17, 2.)) * toward * (1. - day * .7);
-        c += vec3(.34, .20, .50) * dusk * exp(-above * 17.) * .8;
-        c += vec3(1., .74, .46) * dusk * exp(-above * 70.) * .28;
-        vec3 cell = floor(d * 210.); vec3 f = fract(d * 210.) - .5;
-        float star = step(.993, hash(cell)) * smoothstep(.34, .0, length(f));
-        c += star * (1. - day) * smoothstep(.05, .3, above) * .7;
-        gl_FragColor = vec4(c, 1.);
-      }` }));
-  sky.frustumCulled = false; sky.renderOrder = -1; world.add(sky);
-
-  /* Earth: a detailed patch around the plane, a light global map everywhere else */
-  const flat = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return { value: t }; };
-  const earthU = { sun: { value: sun }, dayMap: flat(40, 55, 50), nightMap: flat(0, 0, 0), dayAll: flat(20, 40, 60), nightAll: flat(0, 0, 0), box: { value: new THREE.Vector4(0, 0, 1, 1) }, hasPatch: { value: 0 } };
-  world.add(new THREE.Mesh(new THREE.SphereGeometry(1, 384, 192), new THREE.ShaderMaterial({
-    uniforms: earthU,
-    vertexShader: `varying vec3 pos; void main() { pos = position; gl_Position = projectionMatrix * viewMatrix * vec4(position, 1.); }`,
-    fragmentShader: light + /* glsl */`
-      varying vec3 pos; uniform sampler2D dayMap, nightMap, dayAll, nightAll; uniform vec4 box; uniform float hasPatch;
-      void main() {
-        vec3 n = normalize(pos), v = normalize(cameraPosition - pos);
-        float lon = degrees(atan(-n.z, n.x)), lat = degrees(asin(clamp(n.y, -1., 1.)));
-        vec2 all = vec2((lon + 180.) / 360., (lat + 90.) / 180.), uv = vec2((mod(lon - box.x + 540., 360.) - 180.) / (2. * box.z) + .5, (lat - box.y) / box.w);
-        vec2 q = smoothstep(vec2(0.), vec2(.06), uv) * smoothstep(vec2(0.), vec2(.06), 1. - uv);
-        float near = q.x * q.y * hasPatch;
-        vec3 land = mix(texture2D(dayAll, all).rgb, texture2D(dayMap, uv).rgb, near);
-        vec3 city = mix(texture2D(nightAll, all).rgb, texture2D(nightMap, uv).rgb, near);
-        float s = dot(n, sun), day = smoothstep(-.06, .20, s);
-        vec3 lit = pow(land, vec3(.82)) * (.55 + .85 * sqrt(max(s, 0.)));
-        float glow = smoothstep(.27, .95, dot(city, vec3(.4, .4, .2)));
-        vec3 dark = land * vec3(.08, .12, .27) + vec3(.012, .018, .062);
-        dark += vec3(1., .66, .32) * glow * 1.25 + vec3(1., .9, .7) * glow * glow * .7;
-        vec3 c = mix(dark, lit, day);
-        float haze = pow(1. - max(dot(v, n), 0.), 3.2);
-        c = mix(c, horizonLight(s, towardSun(normalize(cameraPosition), -v)), haze * mix(.72, .92, day));
-        gl_FragColor = vec4(c, 1.);
-      }` })));
-
-  /* NASA GIBS imagery (public domain): small first, then sharp */
-  const gibs = (layer, box, w, h) => 'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0&CRS=EPSG:4326&STYLES=&FORMAT=image/jpeg' + `&LAYERS=${layer}&BBOX=${box}&WIDTH=${w}&HEIGHT=${h}`;
-  const image = url => new Promise((ok, fail) => { const i = new Image(); i.crossOrigin = 'anonymous'; i.onload = () => ok(i); i.onerror = () => fail(new Error('Map image failed')); i.src = url; });
-  const DAY = 'BlueMarble_ShadedRelief_Bathymetry', NIGHT = 'VIIRS_Black_Marble';
-  function swap(slot, source, mips) {
-    const t = new THREE.Texture(source); t.wrapS = mips ? THREE.ClampToEdgeWrapping : THREE.RepeatWrapping;
-    if (mips) t.anisotropy = 8; else { t.generateMipmaps = false; t.minFilter = THREE.LinearFilter; }
-    t.needsUpdate = true; const old = earthU[slot].value; earthU[slot].value = t; old.dispose();
-  }
-  async function world2(w) {                          // whole planet
-    const [d, n] = await Promise.all([DAY, NIGHT].map(l => image(gibs(l, '-90,-180,90,180', w, w / 2))));
-    swap('dayAll', d); swap('nightAll', n);
-  }
-  async function strip(layer, south, north, west, east, w, h) {   // the map service stops at the date line, so stitch across it
-    const part = (a, b, px) => image(gibs(layer, [south, a, north, b].map(x => x.toFixed(3)).join(), px, h));
-    if (west >= -180 && east <= 180) return part(west, east, w);
-    const cutAt = west < -180 ? -180 : 180, first = Math.round((cutAt - west) / (east - west) * w), c = document.createElement('canvas');
-    if (first < 2 || first > w - 2) return part(Math.max(-180, west), Math.min(180, east), w);
-    c.width = w; c.height = h;
-    const [a, b] = await Promise.all(cutAt < 0 ? [part(west + 360, 180, first), part(-180, east, w - first)] : [part(west, 180, first), part(-180, east - 360, w - first)]);
-    const g = c.getContext('2d'); g.drawImage(a, 0, 0); g.drawImage(b, first, 0); return c;
-  }
-  let patchAt = null, patchJob = 0, patchSize = 1;
-  const sizeFor = f => clamp(Math.min(ARC / .6, ((1 - f) * ARC + .03) / .22) * 2, .4, 1);
-  async function patch(n, widths, size) {               // lower plane, smaller and sharper patch
-    const job = ++patchJob; patchAt = n.clone(); patchSize = size;
-    const tall = 30 * size, lat = Math.max(tall - 90, Math.min(90 - tall, Math.asin(n.y) / rad)), lon = Math.atan2(-n.z, n.x) / rad, half = Math.min(90, 40 * size / Math.max(.4, Math.cos(lat * rad)));
-    for (const w of widths) {
-      const [d, k] = await Promise.all([DAY, NIGHT].map(l => strip(l, lat - tall, lat + tall, lon - half, lon + half, w, w * 3 / 4)));
-      if (job !== patchJob) return;
-      swap('dayMap', d, 1); swap('nightMap', k, 1); earthU.box.value.set(lon, lat - tall, half, 2 * tall); earthU.hasPatch.value = 1;
-      $('app').dataset.map = w === widths.at(-1) ? 'sharp' : 'ready';
-      if (w === widths[0]) await planet;
-      if (job === patchJob) reveal();
-    }
-  }
-  const sharp = innerWidth < 600 ? 3072 : 4096;
-  const planet = world2(1024);
-  planet.then(() => new Promise(r => setTimeout(r, 6000))).then(() => world2(4096)).catch(err => console.warn(err));
-  const mapFailed = err => { console.error(err); reveal(); toast('Map imagery did not load. Check your connection.', 6000); };
-
-  /* Plane: span is 1, nose points to -z */
-  const plane = new THREE.Group(), white = new THREE.MeshStandardMaterial({ color: 0xf1f3f8, roughness: .42, metalness: .1 });
-  const orange = new THREE.MeshStandardMaterial({ color: 0xe4692e, roughness: .5, emissive: 0xe4692e, emissiveIntensity: .28 }), dark = new THREE.MeshStandardMaterial({ color: 0x4a5063, roughness: .5 });
-  const part = (geo, mat) => { const m = new THREE.Mesh(geo, mat); plane.add(m); return m; };
-  const body = [[0, -.53], [.018, -.52], [.036, -.495], [.05, -.45], [.056, -.38], [.056, .2], [.048, .32], [.03, .45], [.012, .54], [0, .55]];
-  part(new THREE.LatheGeometry(body.map(([r, z]) => new THREE.Vector2(r, z)), 32).rotateX(Math.PI / 2), white);
-  const slab = (pts, d) => new THREE.ExtrudeGeometry(new THREE.Shape(pts.map(p => new THREE.Vector2(...p))), { depth: d, bevelEnabled: true, bevelSize: .002, bevelThickness: .002, bevelSegments: 2 });
-  for (const s of [-1, 1]) {
-    const wing = part(slab([[0, -.15], [s * .16, -.045], [s * .5, .165], [s * .5, .2], [s * .17, .1], [0, .11]], .008).rotateX(Math.PI / 2), white);
-    wing.rotation.z = s * .09; wing.position.y = -.016;
-    const tip = part(slab([[.165, 0], [.215, .05], [.232, .05], [.2, 0]], .004).rotateY(-Math.PI / 2), orange);
-    tip.position.set(s * .498, .03, 0);
-    const stab = part(slab([[0, .4], [s * .17, .5], [s * .17, .53], [0, .5]], .006).rotateX(Math.PI / 2), white);
-    stab.rotation.z = s * .08; stab.position.y = .012;
-    const engine = part(new THREE.CylinderGeometry(.026, .019, .11, 24).rotateX(-Math.PI / 2), white); engine.position.set(s * .165, -.032, -.06);
-    const intake = part(new THREE.CylinderGeometry(.021, .021, .004, 24).rotateX(-Math.PI / 2), dark); intake.position.set(s * .165, -.032, -.116);
-  }
-  part(slab([[.36, .03], [.49, .19], [.545, .19], [.52, .02]], .008).rotateY(-Math.PI / 2), orange).position.x = .004;
-
-  const softDot = stops => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'), r = g.createRadialGradient(32, 32, 0, 32, 32, 32); stops.forEach(([at, alpha]) => r.addColorStop(at, `rgba(255,255,255,${alpha})`)); g.fillStyle = r; g.fillRect(0, 0, 64, 64); return new THREE.CanvasTexture(c); };
-  const dotTexture = softDot([[0, 1], [.2, .7], [1, 0]]), crispDot = softDot([[0, 1], [.8, 1], [1, 0]]);
-  const lamp = (color, x, y, z, size) => { const m = new THREE.Sprite(new THREE.SpriteMaterial({ map: dotTexture, color, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })); m.position.set(x, y, z); m.scale.setScalar(size); plane.add(m); return m; };
-  const lamps = [lamp(0xff3b3b, -.5, .035, .17, .11), lamp(0x46ff8a, .5, .035, .17, .11)], strobe = lamp(0xffffff, 0, .2, .52, .16);
-
-  const trailU = { tint: { value: new THREE.Color() }, power: { value: .5 } };
-  const trailMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: trailU,
-    vertexShader: `varying vec2 u; void main() { u = uv; vec3 p = position; p.x *= .4 + 1.6 * (1. - uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
-    fragmentShader: `varying vec2 u; uniform vec3 tint; uniform float power; void main() { float edge = smoothstep(0., .5, .5 - abs(u.x - .5)); float along = smoothstep(1., .96, u.y) * pow(u.y, 1.6); gl_FragColor = vec4(tint, edge * along * power); }` });
-  const trails = [-1, 1].map(s => { const m = part(new THREE.PlaneGeometry(.035, 3).rotateX(-Math.PI / 2).rotateY(Math.PI), trailMat); m.geometry.rotateY(Math.PI); m.position.set(s * .165, -.032, 1.52); return m; });
-  world.add(plane);
-
-  const sunLamp = new THREE.DirectionalLight(0xffffff, 2), fill = new THREE.HemisphereLight(0xffffff, 0x8090b0, 1);
-  world.add(sunLamp, sunLamp.target, fill);
-
-  /* Route */
-  const EARTH = 6371, HEIGHT = .085, YAW = 9 * rad, BACK = .062;
-  let FROM = V(1, 0, 0), HERE = V(1, 0, 0), TO = V(0, 1, 0), ARC = 1, SPLIT = .5, K = 1, shown = 0, mid = V(1, 0, 0), north = V(0, 1, 0), farAt = 3.5, shift = [0, 0], fitted = '';
-  const slerp = (a, b, t) => { const w = a.angleTo(b); return w < 1e-6 ? a.clone() : a.clone().multiplyScalar(Math.sin((1 - t) * w)).addScaledVector(b, Math.sin(t * w)).normalize(); };
-  const along = f => f < SPLIT ? slerp(FROM, HERE, SPLIT ? f / SPLIT : 1) : slerp(HERE, TO, SPLIT < 1 ? (f - SPLIT) / (1 - SPLIT) : 1);
-  function setRoute() {
-    shown = flight.version; FROM = onGlobe(flight.from.lat, flight.from.lon); HERE = onGlobe(flight.lat, flight.lon); TO = onGlobe(flight.to.lat, flight.to.lon);
-    ARC = flight.total / EARTH; SPLIT = flight.flownKm / flight.total; fitted = '';
-    mid = slerp(FROM, TO, .5); north = V(0, 1, 0).addScaledVector(mid, -mid.y).normalize();
-  }
-  function fitRoute() {                               // whole-route view: nearest distance where the route clears the text and cards
-    const box = $('app').getBoundingClientRect(), top = $('sub').getBoundingClientRect().bottom - box.top + 24, bottom = $('trip').getBoundingClientRect().top - box.top - 32;
-    const pts = Array.from({ length: 13 }, (_, i) => along(i / 12)); let bounds;
-    probe.fov = camera.fov; probe.aspect = W / H; probe.near = .002; probe.far = 12; probe.updateProjectionMatrix(); probe.up.copy(north);
-    for (farAt = 1.7; farAt < 5.4; farAt += .1) {
-      probe.position.copy(mid).multiplyScalar(farAt); probe.lookAt(0, 0, 0); probe.updateMatrixWorld();
-      const xy = pts.map(p => p.clone().project(probe)).map(q => [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H]);
-      bounds = [Math.min(...xy.map(p => p[0])), Math.max(...xy.map(p => p[0])), Math.min(...xy.map(p => p[1])), Math.max(...xy.map(p => p[1]))];
-      if (bounds[1] - bounds[0] < W - 96 && bounds[3] - bounds[2] < bottom - top) break;
-    }
-    shift = [(bounds[0] + bounds[1]) / 2 - W / 2, (bounds[2] + bounds[3]) / 2 - (top + bottom) / 2];
-  }
-  const N = 72, dotsGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(N * 3), 3));
-  const dots = new THREE.Points(dotsGeo, new THREE.PointsMaterial({ map: crispDot, size: 4, sizeAttenuation: false, transparent: true, depthWrite: false }));
-  dots.frustumCulled = false; world.add(dots);
-  const pathGeo = new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(300 * 3), 3));
-  const path = new THREE.Points(pathGeo, new THREE.PointsMaterial({ map: crispDot, size: 4, sizeAttenuation: false, transparent: true, depthWrite: false }));
-  path.frustumCulled = false; world.add(path);
-
-  let W = 0, H = 0;
-  function resize() { const r = $('app'); if (r.clientWidth === W && r.clientHeight === H) return; W = r.clientWidth; H = r.clientHeight; renderer.setSize(W, H, false); camera.aspect = W / H; camera.updateProjectionMatrix(); fitted = ''; }
-
-  const basis = new THREE.Matrix4(), probe = new THREE.PerspectiveCamera(), qa = new THREE.Quaternion();
-  let loading = 0, blend = 0, blendFrom = 0, blendTo = 0, blendStart = 0, moved = 0;
-  const warm = new THREE.Color(0xffb27a), noon = new THREE.Color(0xffffff), amber = new THREE.Color(0xffc878), navy = new THREE.Color(0x10182f);
-
-  function draw(now) {
-    resize();
-    if (!flight) return;
-    if (shown !== flight.version) setRoute();
-    if (fitted !== `${shown} ${W} ${H}`) { fitRoute(); fitted = `${shown} ${W} ${H}`; }
-    const f = scenePlace;
-    placeSun(Date.now() + (leftNow() - leftAt(f)) * 60000);
-
-    if (blendTo !== +overview) { blendFrom = blend; blendTo = +overview; blendStart = now; }
-    const bt = calm ? 1 : clamp((now - blendStart) / 1100); blend = blendFrom + (blendTo - blendFrom) * smooth(0, 1, bt);
-
-    const up = along(f), reach = .02 / Math.max(.05, ARC);
-    const ahead = along(Math.min(1, f + reach)).sub(along(Math.max(0, f - reach))); ahead.addScaledVector(up, -ahead.dot(up)).normalize();
-
-    /* map detail follows the plane; wait until it settles before fetching more */
-    const size = sizeFor(f), focus = slerp(up, TO, Math.min(1, .1 * size / Math.max(.1 * size, up.angleTo(TO))));
-    if (patchAt && !intro && (focus.angleTo(patchAt) > .22 * patchSize || size < patchSize * .65 || size > patchSize * 1.5)) { if (!moved) moved = now; else if (now - moved > 500) { moved = 0; patch(focus, [1536, sharp], size).catch(err => console.warn(err)); } } else moved = 0;
-    if (!revealedAt && loading !== shown) { loading = shown; const here = along(place), z = sizeFor(place); patch(slerp(here, TO, Math.min(1, .1 * z / Math.max(.1 * z, here.angleTo(TO)))), [1024, sharp], z).catch(mapFailed); }
-    const right = ahead.clone().cross(up).normalize();
-    K = clamp(Math.min(ARC / .6, ((1 - f) * ARC + .03) / .22), .25, 1);
-    const high = HEIGHT * K, back = BACK * K, pos = up.clone().multiplyScalar(1 + high);
-    const dip = Math.acos(1 / (1 + high + back * .45)), PITCH = dip + 4.6 * rad, tilt = dip + 3.6 * rad;
-
-    /* plane */
-    const t = calm ? 0 : now / 1000;
-    plane.position.copy(pos).addScaledVector(up, Math.sin(t * .7) * .0004);
-    plane.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, ahead.clone().negate()));
-    plane.rotateZ(Math.sin(t * .5) * .035); plane.rotateX(Math.sin(t * .37) * .012);
-    plane.scale.setScalar(.0112 * K * (1 - blend) + (farAt - 1) * .05 * blend);
-    trails.forEach(m => m.visible = blend < .5 && flight.alt > 7500);
-
-    /* camera: chase view, blended with a view of the whole route */
-    const look = ahead.clone().multiplyScalar(Math.cos(YAW)).addScaledVector(right, -Math.sin(YAW));
-    const chase = pos.clone().addScaledVector(look, -back * Math.cos(tilt)).addScaledVector(up, back * Math.sin(tilt));
-    probe.position.copy(chase); probe.up.copy(up);
-    probe.lookAt(chase.clone().addScaledVector(look, Math.cos(PITCH)).addScaledVector(up, -Math.sin(PITCH)));
-    camera.quaternion.copy(probe.quaternion);
-    const far = mid.clone().multiplyScalar(farAt);
-    probe.position.copy(far); probe.up.copy(north); probe.lookAt(0, 0, 0);
-    camera.quaternion.slerp(qa.copy(probe.quaternion), blend);
-    camera.position.copy(chase).normalize().lerp(mid, blend).normalize().multiplyScalar(chase.length() * Math.pow(far.length() / chase.length(), blend));
-    if (blend) camera.setViewOffset(W, H, shift[0] * blend, shift[1] * blend, W, H); else if (camera.view) camera.clearViewOffset();
-    camera.updateMatrixWorld();
-
-    /* route dots ahead of the plane, solid line behind it (route view only) */
-    /* straight line down to the airport, or to the ground ahead on long legs, then along the ground */
-    const drop = Math.min((1 - f) * ARC, .8 * Math.sqrt(2 * high)) / ARC, floor = along(Math.min(1, f + drop)).multiplyScalar(1.002);
-    const dotAt = g => { const low = along(g).multiplyScalar(1.004), t = (g - f) / drop; return t < 1 && blend < 1 ? pos.clone().lerp(floor, t).lerp(low, blend) : low; };
-    const a = dotsGeo.attributes.position, start = (.007 * K + blend * .02) / ARC, end = blend ? 1 : Math.min(1, f + .7 * K / ARC), hop = (blend ? .006 : .0013) / ARC;
-    let count = 0, sx = 1e9, sy = 1e9;
-    for (let g = f + start; g < end && count < N; g += hop) {
-      const p = dotAt(g), e = p.clone().project(camera), px = e.x * W / 2, py = e.y * H / 2;
-      if (Math.hypot(px - sx, py - sy) < 8 || e.z > 1) continue;
-      sx = px; sy = py; a.setXYZ(count++, p.x, p.y, p.z);
-    }
-    a.needsUpdate = true; dotsGeo.setDrawRange(0, count);
-    const b = pathGeo.attributes.position;
-    if (blend > .01) { for (let i = 0; i < 300; i++) { const p = along(f * i / 299).multiplyScalar(1.012); b.setXYZ(i, p.x, p.y, p.z); } b.needsUpdate = true; }
-    path.visible = blend > .01; path.material.opacity = blend;
-
-    /* light follows the real sun */
-    const s = up.dot(sun), day = smooth(.06, .18, camera.position.clone().normalize().dot(sun));
-    const isDay = day > .72 && blend < .15;                       // where dark and light text read equally well on this sky
-    $('stage').classList.toggle('day', isDay); $('stage').classList.toggle('wide', overview);
-    dots.material.color.copy(isDay && blend < .5 ? noon : amber); path.material.color.copy(amber);
-    dots.material.size = path.material.size = 4 * renderer.getPixelRatio();
-    sunLamp.position.copy(pos).addScaledVector(sun, 1); sunLamp.target.position.copy(pos); sunLamp.target.updateMatrixWorld();
-    if (s < .08) sunLamp.position.addScaledVector(up, .30 + Math.max(0, -s));           // keep the last glow on the wings
-    sunLamp.color.copy(warm).lerp(noon, smooth(0, .3, s)); sunLamp.intensity = .9 + 1.7 * smooth(-.25, .25, s);
-    fill.position.copy(up); fill.color.setRGB(.55 + .45 * day, .62 + .38 * day, 1); fill.groundColor.setRGB(.25 + .3 * day, .24 + .36 * day, .42 + .2 * day); fill.intensity = 1.25 + .25 * day;
-    trailU.tint.value.setRGB(1, .86 + .14 * day, .82 + .18 * day); trailU.power.value = .34 + .4 * day;
-    lamps.forEach(l => l.material.opacity = 1 - day * .75);
-    strobe.material.opacity = calm ? .5 : (t % 1.4 < .07 ? 1 : 0);
-
-    /* LHR label */
-    const spot = TO.clone().multiplyScalar(1.002), seen = revealedAt && camera.position.dot(TO) > 1.004 && (1 - f) * ARC > .008;
-    const q = spot.project(camera), x = (q.x * .5 + .5) * W, y = (-q.y * .5 + .5) * H;
-    $('dest').classList.toggle('under', blend > .5);
-    $('dest').style.opacity = seen && x > 16 && x < W - 40 && !(blend > 0 && blend < 1) ? 1 : 0;
-    $('dest').style.transform = `translate(${x.toFixed(1)}px, ${(y - 12).toFixed(1)}px)`;
-
-    renderer.render(world, camera);
-  }
-  return draw;
-}
-
-let draw = null;
+/* ───────── Scene: world.js draws it, this passes in what to show ───────── */
+const worldModule = import(BASE + 'world.js');
+const view = {
+  get flight() { return flight; }, get f() { return clamp(place, 0, .9995); }, get overview() { return overview; }, get since() { return since; },
+  get show() { return show3d?.flown ?? null; }, get seconds() { return show3d?.seconds ?? 0; },
+  get ms() { return show3d ? (show3d.kind === 'takeoff' ? Date.now() + (leftNow() - leftAt(0)) * 60000 : Math.max(flight.lands, 0)) + show3d.seconds * 1000 : Date.now() + (leftNow() - leftAt(place)) * 60000; },
+  box() { const b = $('app').getBoundingClientRect(); return [Math.round($('sub').getBoundingClientRect().bottom - b.top + 24), Math.round($('trip').getBoundingClientRect().top - b.top - 40)]; }
+};
 start();
-scene().then(d => { draw = d; }).catch(err => { console.error(err); $('stage').classList.remove('day'); toast('The 3D view could not start in this browser.', 6000); });
-(function loop(now) { tick(now); draw?.(now); requestAnimationFrame(loop); })(performance.now());
+worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app'), calm, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); } }); })
+  .catch(err => { console.error(err); $('stage').classList.remove('day'); toast('The 3D view could not start in this browser.', 6000); });
+(function loop(now) {
+  tick(now);
+  if (ground) {
+    const i = ground.draw(now, view), d = i.dest;
+    $('stage').classList.toggle('day', !!i.light && !i.wide); $('stage').classList.toggle('wide', !!i.wide || !i.light);
+    $('dest').classList.toggle('under', !!i.wide); $('dest').style.opacity = d && revealedAt && d[0] > 16 && d[0] < $('app').clientWidth - 40 ? 1 : 0;
+    if (d) $('dest').style.transform = `translate(${d[0].toFixed(1)}px, ${(d[1] - 12).toFixed(1)}px)`;
+  }
+  requestAnimationFrame(loop);
+})(performance.now());
 </script>
 </body>
 </html>

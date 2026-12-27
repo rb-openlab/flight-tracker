@@ -6,24 +6,42 @@ Follow any airline flight in the air right now, from right behind the plane.
 
 ![The app following a flight](preview.png)
 
+## What you can do
+
+- **Find a flight** by number, airline, aircraft registration, route (city, airport or country) or place ("what is flying near Paris").
+- **Follow your own trip** by scanning a boarding pass. The barcode is read on your device and saved only there.
+- **Watch the takeoff and landing** on the real runway that best fits the route. These are simulated with typical speeds.
+- **See when something is unusual**: emergency codes, a likely diversion, holding, a landing somewhere else, or lost signal.
+
 ## How it works
 
-- `scripts/fetch-positions.mjs` asks adsb.lol for every airliner it can hear. A GitHub Action runs it about every 10 minutes and publishes the result with the site.
-- The page moves each plane forward from its last real position using its real speed, so the countdown keeps running between updates. The line under the countdown says when the plane was last heard.
-- Planes go silent over oceans. Their last position is kept for up to 6 hours and moved along the route.
-- Routes are looked up one at a time when a flight is opened, then checked against where the plane really is. If they do not agree, the app says so instead of guessing.
-- Day, dusk and night follow the real position of the sun.
+- `scripts/fetch-positions.mjs` collects every airliner adsb.lol can hear, with its route. A GitHub Action runs it on a schedule and publishes the result with the site. GitHub often starts scheduled runs late, so the page always shows when the plane was last heard.
+- Between updates the page moves each plane forward from its last real position. Planes go silent over oceans; their last position is kept for up to 6 hours.
+- `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
+- Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
 
-Arrival times are estimates from distance and speed. This is not for navigation.
+## Live backend (optional)
+
+`backend/` is a small Cloudflare Worker that refreshes the flight being followed every 15 seconds. It runs on the free plan:
+
+    cd backend
+    npx wrangler login
+    npx wrangler deploy
+
+Then put the address it prints into `const LIVE = ''` in `index.html`.
 
 ## Run it locally
 
-    node scripts/fetch-positions.mjs data.json
+    node scripts/fetch-positions.mjs .
     python3 -m http.server
 
 ## Credits
 
-- Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence.
-- Routes: [adsbdb](https://www.adsbdb.com/), route data by David Taylor and Jim Mason. Looked up live, never stored here.
-- Imagery: NASA GIBS, Blue Marble and Black Marble.
+- Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence. The live backend uses [adsb.fi](https://adsb.fi/).
+- Routes and airports: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0. Missing routes are looked up one at a time at [adsbdb](https://www.adsbdb.com/).
+- Runways: [OurAirports](https://ourairports.com/data/), public domain.
+- Satellite imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
+- Buildings and roads: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
+- Terrain: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) on AWS. City lights: NASA Black Marble.
+- Aircraft models: [Flightradar24](https://github.com/Flightradar24/fr24-3d-models) and FlightGear, GPL-2.0, loaded from their repository.
 - 3D: [three.js](https://threejs.org/).
