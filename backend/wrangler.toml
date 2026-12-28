@@ -1,3 +1,9 @@
 name = "flight-tracker-live"
 pages_build_output_dir = "public"
 compatibility_date = "2026-12-01"
+
+# Saved games. The id is a name, not a key: only this account can use it
+[[d1_databases]]
+binding = "SAVES"
+database_name = "flight-saves"
+database_id = "793c3026-2491-4967-b9ab-b574b11c2059"
