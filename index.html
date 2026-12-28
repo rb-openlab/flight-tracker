@@ -764,11 +764,10 @@ function gameLinks() {
   add('fly', 'Fly the Earth', 'Any aircraft, from any airport'); add('walk', 'Walk the Earth', 'Make your own person and explore on foot'); return out;
 }
 $('gamesOpen').addEventListener('click', () => {
-  $('gameList').replaceChildren(...gameLinks().map(g => { const li = document.createElement('li'), a = document.createElement('a'), t = document.createElement('span'); a.href = g.url; a.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${GAME_ICON[g.game]}"/></svg>`; t.append(Object.assign(document.createElement('b'), { textContent: g.name }), Object.assign(document.createElement('small'), { textContent: g.about })); a.append(t); li.append(a); return li; }));
+  $('gameList').replaceChildren(...gameLinks().map(g => { const li = document.createElement('li'), a = document.createElement('a'), t = document.createElement('span'); a.href = g.url; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Opens in a new tab'; a.addEventListener('click', () => $('games').close()); a.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${GAME_ICON[g.game]}"/></svg>`; t.append(Object.assign(document.createElement('b'), { textContent: g.name }), Object.assign(document.createElement('small'), { textContent: g.about })); a.append(t); li.append(a); return li; }));
   if (!desk.matches && $('finder').open) $('finder').close(); $('games').showModal();
 });
 $('closeGames').addEventListener('click', () => $('games').close());
-addEventListener('pageshow', e => { if (e.persisted) $('games').close(); });      // coming back from a game with the browser's Back button
 for (const id of ['finder', 'about', 'games']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
 $('search').addEventListener('submit', e => {
   e.preventDefault();

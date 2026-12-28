@@ -6,6 +6,8 @@ body { font: 400 var(--t-body)/24px Geist, -apple-system, system-ui, sans-serif;
 button, input, select { font: inherit; color: inherit; } button { cursor: pointer; border: 0; background: none; padding: 0; } [hidden] { display: none !important; }
 #app { position: fixed; inset: 0; color: var(--ink); font-variant-numeric: tabular-nums; user-select: none; -webkit-user-select: none; transition: color .4s; } canvas.world { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline: 0; opacity: 0; transition: opacity .8s; } .on canvas.world { opacity: 1; }
 .glass { position: relative; background: var(--glass); border-radius: 24px; box-shadow: var(--shadow); -webkit-backdrop-filter: blur(20px) saturate(1.5); backdrop-filter: blur(20px) saturate(1.5); transition: background-color .4s; }
+/* blurred by the game itself, see finish.js */
+.lens { -webkit-backdrop-filter: none; backdrop-filter: none; }
 .glass::before { content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1px; pointer-events: none; background: linear-gradient(170deg, var(--edge), var(--edge-low) 55%, var(--edge)); -webkit-mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
 .title { font: 500 var(--t-title)/32px Geist, system-ui, sans-serif; letter-spacing: -.02em; } .label { font-size: var(--t-label); color: var(--ink-2); } .num { font-weight: 500; }
 .round { width: 48px; height: 48px; border-radius: 24px; display: grid; place-items: center; flex: none; } .round svg, .icon { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

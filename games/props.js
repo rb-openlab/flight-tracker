@@ -53,11 +53,12 @@ export function createProps(E, { radius = 460, grass = true } = {}) {
   const few = E.small ? .55 : 1, reach = radius * (E.small ? .7 : 1), kinds = {}, group = new THREE.Group(), near = 150; E.scene.add(group);
   for (const [name, tex, cards] of [['broad', 'leaf', 64], ['conifer', 'needle', 64], ['palm', 'palm', 30]]) {
     const map = leaves(tex), mat = propMaterial(E, { map, sway: .012, cut: .45 }), depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map, alphaTest: .45, side: THREE.DoubleSide }), max = [Math.round(700 * few), Math.round(5200 * few)];
-    kinds[name] = [cards, 10].map((n, i) => { const m = new THREE.InstancedMesh(TREES[name](n), mat, max[i]); m.count = 0; m.castShadow = i === 0; m.customDepthMaterial = depth; m.frustumCulled = false; group.add(m); return m; });
+    kinds[name] = [cards, 10].map((n, i) => { const m = new THREE.InstancedMesh(TREES[name](n), mat, max[i]); m.setColorAt(0, new THREE.Color(1, 1, 1)); m.count = 0; m.castShadow = i === 0; m.customDepthMaterial = depth; m.frustumCulled = false; group.add(m); return m; });
   }
   const lampMesh = new THREE.InstancedMesh(lampShape(), propMaterial(E), 700); lampMesh.count = 0; lampMesh.castShadow = true; lampMesh.frustumCulled = false; group.add(lampMesh);
   const poleMesh = [false, true].map(h => { const m = new THREE.InstancedMesh(poleShape(h), propMaterial(E), 260); m.count = 0; m.castShadow = true; m.frustumCulled = false; group.add(m); return m; });
   const wireGeo = new THREE.BufferGeometry(), wireMat = new THREE.LineBasicMaterial({ color: 0x0c0d0f, transparent: true, opacity: .82, fog: false }), wires = new THREE.LineSegments(wireGeo, wireMat); wires.frustumCulled = false; group.add(wires);
+  E.warm(group);
   const grassGeo = grassShape(), grassMat = propMaterial(E, { sway: 1.4, fade: 34 }), lawns = new Map(), M = new THREE.Matrix4(), S = V(), P = V(), col = new THREE.Color(); let last = null, stamp = '', planted = []; const fallen = new Set();
   const basis = (n, e, u, yaw) => { const x = e.clone().multiplyScalar(Math.cos(yaw)).addScaledVector(n, Math.sin(yaw)), z = V().crossVectors(x, u); return new THREE.Matrix4().makeBasis(x, u, z); };
   const blocked = (lat, lon, pad) => { let hit = false; E.solidsNear(lat, lon, pad, (s, x, y, d) => { const q = pad / d.unit; hit ||= E.inside(s.ring, x, y) || E.inside(s.ring, x + q, y) || E.inside(s.ring, x - q, y) || E.inside(s.ring, x, y + q) || E.inside(s.ring, x, y - q); }); return hit; };
