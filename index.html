@@ -46,6 +46,7 @@ button { font: inherit; color: inherit; cursor: pointer; border: 0; background: 
 canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; opacity: 0; transition: opacity .5s; cursor: grab; }
 canvas:active { cursor: grabbing; }
 canvas.on { opacity: 1; }
+#close3d { pointer-events: none; opacity: 0; transition: opacity .25s; } #scene.on + #close3d.on { opacity: 1; transition: opacity .6s; }     /* the view right behind a plane, drawn over the main one */
 .shade { position: absolute; inset: 0 0 auto; height: 320px; background: linear-gradient(rgba(5,8,28,.78) 50%, transparent); opacity: 0; transition: opacity .5s; pointer-events: none; }
 .wide .shade { opacity: 1; }
 
@@ -242,12 +243,13 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 @media (prefers-reduced-motion: reduce) { *, *::before { transition-duration: .01ms !important; animation: none !important; } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
+<link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"><link rel="modulepreload" href="world.js">
 </head>
 <body>
 <div class="stage wide" id="stage">
 <main class="app earth" id="app">
   <h1 class="sr">Live flight tracker</h1>
-  <canvas id="scene" tabindex="0" role="application" aria-label="The Earth with the planes in the air. Arrow keys turn it, plus and minus zoom. Use the search to choose a flight."></canvas>
+  <canvas id="scene" tabindex="0" role="application" aria-label="The Earth with the planes in the air. Arrow keys turn it, plus and minus zoom. Use the search to choose a flight."></canvas><canvas id="close3d" aria-hidden="true"></canvas>
   <div class="shade" aria-hidden="true"></div>
   <div id="names" aria-hidden="true"></div>
   <div class="tip glass" id="tip" aria-hidden="true"><b id="tipName"></b><span id="tipWay"></span></div>
@@ -348,6 +350,8 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
       <li>Buildings and roads: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></li>
       <li>Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> on AWS, from SRTM, GMTED, ETOPO1 and others</li>
       <li>City lights: NASA Black Marble</li>
+      <li>Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, CC BY 4.0</li>
+      <li>Surfaces of walls and ground: <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>, CC0</li>
       <li>Aircraft models: <a href="https://github.com/Flightradar24/fr24-3d-models" target="_blank" rel="noopener">Flightradar24</a> and the FlightGear project, GPL-2.0</li>
     </ul>
   </dialog>
@@ -508,6 +512,13 @@ function play(kind) {
 }
 function stopShow() { if (!show3d) return; show3d = null; lastKey = ''; place = liveAt(); $('scene').classList.remove('on'); setTimeout(() => $('scene').classList.add('on'), 700); }
 $('takeoff').addEventListener('click', () => play('takeoff')); $('landing').addEventListener('click', () => play('landing'));
+/* the weather at an airport or below the camera, in a few words; nothing until it is known */
+const airs = new Map(), warmth = w => `${w.words}, ${String(Math.round(w.temp)).replace('-', '−')}°C`;
+function weatherAt(a) {
+  if (!ground || !a) return ''; const k = `${a.lat} ${a.lon}`, had = airs.get(k);
+  if (!had || Date.now() - had.at > 900000) { const now = { at: Date.now(), text: had?.text ?? '' }; airs.set(k, now); ground.weather(a.lat, a.lon).then(w => { now.text = warmth(w); lastKey = ''; }, () => {}); }
+  return airs.get(k).text;
+}
 const age = s => s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : `${Math.round(s / 3600)} h ago`;
 
 function paint() {
@@ -521,7 +532,7 @@ function paint() {
   const left = scrubbing ? leftAt(place) : leftNow(), mins = Math.ceil(left - 1e-6), h = Math.floor(mins / 60), m = mins % 60;
   const heard = Math.max(0, Date.now() / 1000 - flight.seen), distance = Math.round((1 - place) * flight.total / 10) * 10;
   const at = Date.now() + (leftAt(live) - left) * 60000;
-  const key = [flight.version, mins, scrubbing, age(heard), distance, Math.round((ground?.info().alt ?? 0) / 30), scrubbing && clock(at)].join();
+  const key = [flight.version, mins, scrubbing, age(heard), distance, Math.round((ground?.info().alt ?? 0) / 30), scrubbing && clock(at), weatherAt(flight.from), weatherAt(flight.to)].join();
   if (key === lastKey) return;
   lastKey = key;
   const small = u => Object.assign(document.createElement('small'), { textContent: u });
@@ -538,7 +549,7 @@ function paint() {
   $('maker').textContent = typeOf(flight.type).maker; $('model').textContent = typeOf(flight.type).model;
   $('togo').textContent = `${distance.toLocaleString('en-US')} km`;
   $('fromCode').textContent = flight.from.code; $('toCode').textContent = $('destCode').textContent = flight.to.code;
-  $('fromCity').textContent = flight.from.city; $('toCity').textContent = flight.to.city;
+  for (const [id, a] of [['fromCity', flight.from], ['toCity', flight.to]]) { const w = weatherAt(a); $(id).textContent = a.city + (w && ` · ${w}`); $(id).title = w && `${a.city}: ${w} now`; }
   $('scrub').disabled = $('takeoff').disabled = $('landing').disabled = false;
   $('takeoff').setAttribute('aria-label', `${flight.from.code}. Watch the takeoff from ${flight.from.city}`); $('landing').setAttribute('aria-label', `${flight.to.code}. Watch the landing in ${flight.to.city}`);
   if (document.activeElement !== $('scrub') || !scrubbing) $('scrub').value = Math.round(place * 1000);
@@ -562,10 +573,10 @@ function paintLoose() {
 }
 
 function paintEarth() {
-  const n = lit ? aloft.filter(p => lit.has(p.callsign)).length : aloft.length, key = ['earth', n, !!lit, failed, hold].join(); if (key === lastKey) return; lastKey = key;
+  const n = lit ? aloft.filter(p => lit.has(p.callsign)).length : aloft.length, w = ground?.info().weather, key = ['earth', n, !!lit, failed, hold, w && warmth(w)].join(); if (key === lastKey) return; lastKey = key;
   $('lead').textContent = hold ? `Finding ${asked}` : lit ? 'Matching your search' : 'In the air right now'; $('app').classList.toggle('lit', !!lit); $('leadShort').textContent = hold ? $('lead').textContent : `${n.toLocaleString('en-US')} ${n === 1 ? 'flight' : 'flights'} ${lit ? 'found' : 'in the air'}`; $('time').classList.remove('clock'); $('notice').hidden = true;
   $('time').replaceChildren(...(sky.length && !hold ? [n.toLocaleString('en-US'), Object.assign(document.createElement('small'), { textContent: n === 1 ? 'flight' : 'flights' })] : ['–']));
-  $('sub').textContent = hold ? '' : failed && !sky.length ? 'Flight positions did not load. Trying again soon.' : `Drag to explore. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane to follow it.`;
+  $('sub').textContent = hold ? '' : failed && !sky.length ? 'Flight positions did not load. Trying again soon.' : `${w ? `${warmth(w)} here` : 'Drag to explore'}. ${matchMedia('(pointer: coarse)').matches ? 'Tap' : 'Click'} a plane to follow it.`;
   $('pillText').textContent = lit ? 'Clear search' : 'Search'; $('pill').setAttribute('aria-label', lit ? 'Clear search' : 'Search for a flight'); $('dot').hidden = true; $('chevron').style.display = 'none';
 }
 function visit(place, dist) {                         // an airport was clicked: go there and list what is flying around it
@@ -585,14 +596,14 @@ $('home').addEventListener('click', goHome);
 $('zoomIn').addEventListener('click', () => ground?.zoom(.45)); $('zoomOut').addEventListener('click', () => ground?.zoom(2.2));
 
 function paintShow() {
-  const { kind, flown, seconds } = show3d, i = ground?.info() ?? {}, off = kind === 'takeoff', key = `${kind}${Math.round(seconds * 5)}${show3d.state}`;
+  const { kind, flown, seconds } = show3d, i = ground?.info() ?? {}, off = kind === 'takeoff', w = weatherAt(flown.place), key = `${kind}${Math.round(seconds * 5)}${show3d.state}${w}`;
   if (key === lastKey) return; lastKey = key;
   $('notice').hidden = true;
   const small = u => Object.assign(document.createElement('small'), { textContent: u }), up = Math.round((i.agl ?? 0) / (i.agl > 100 ? 10 : 1)) * (i.agl > 100 ? 10 : 1);
   $('lead').textContent = `${off ? 'Taking off from' : 'Landing in'} ${flown.place.city}`; $('time').classList.remove('clock');
   $('leadShort').textContent = $('lead').textContent;
   const loading = show3d.state === 'loading'; $('time').replaceChildren(loading ? '–' : up.toLocaleString('en-US'), small('m up'));
-  $('sub').textContent = loading ? 'Loading the airport' : `${flown.run.name ? `Runway ${flown.run.name} · ` : ''}Simulated with typical speeds`;
+  $('sub').textContent = loading ? 'Loading the airport' : `${flown.run.name ? `Runway ${flown.run.name} · ` : ''}${w ? `${w} · Simulated` : 'Simulated with typical speeds'}`;
   $('speed').textContent = loading ? '–' : `${Math.round(i.speed ?? 0)} km/h`; $('alt').textContent = loading ? '–' : `${Math.round(i.alt ?? 0).toLocaleString('en-US')} m`;
   $('thirdName').textContent = 'Heading'; $('third').textContent = `${Math.round((bearingOf(flown.run) + 360) % 360)}°`;
   $('togo').textContent = `${(off ? Math.round(flight.total / 10) * 10 : 0).toLocaleString('en-US')} km`;
@@ -749,7 +760,7 @@ for (const id of ['query', 'from', 'to', 'nearby']) $(id).addEventListener('inpu
 $('close').addEventListener('click', () => { if (desk.matches) minimise('finder', true, 'finderOpen'); else $('finder').close(); });
 $('credits').addEventListener('click', () => { if (!desk.matches) $('finder').close(); $('about').showModal(); }); $('closeAbout').addEventListener('click', () => $('about').close());
 /* The games are separate pages. These links only tell them what is on screen: the aircraft and route, or the place */
-const GAME_ICON = { fly: 'M12 3c-.8 0-1.400 1-1.400 2.200v4.300L3.500 14v1.800l7.100-2.200v4L8.500 19.200v1.300l3.500-.9 3.500.9v-1.300l-2.100-1.600v-4l7.100 2.200V14l-7.100-4.500V5.200C13.400 4 12.800 3 12 3z', walk: 'M13 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM9 21l2-5.500L9.500 13l1-5L7 10v3M10.500 8l2-.5 2 3 3 1M11 15.500l3 2 1 3.500' };
+const GAME_ICON = { fly: 'M12 3c-.8 0-1.400 1-1.400 2.200v4.300L3.500 14v1.800l7.100-2.200v4L8.500 19.200v1.300l3.500-.9 3.500.9v-1.300l-2.100-1.600v-4l7.100 2.200V14l-7.100-4.500V5.200C13.400 4 12.800 3 12 3z', walk: 'M13 5.500a1.500 1.500 0 1 0 0-3 1.500 1.500 0 0 0 0 3zM9 21l2-5.500L9.500 13l1-5L7 10v3M10.500 8l2-.5 2 3 3 1M11 15.500l3 2 1 3.500', universe: 'M12 17a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM7.600 9.700C4.300 12.300 2.300 15 3 16.400c1 1.900 6.600.7 11.600-2.300S22.200 7.500 21.200 5.600c-.7-1.300-3.600-1.100-7.100.2' };
 function gameLinks() {
   const out = [], add = (game, name, about, link = {}) => out.push({ game, name, about, url: `games/${game}/${Object.keys(link).length ? '?' + new URLSearchParams(link) : ''}` });
   const spot = p => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`, walk = (name, about, place, city) => add('walk', name, about, { at: spot(place), ...(city && { city }) }), i = ground?.info();
@@ -761,7 +772,7 @@ function gameLinks() {
     const off = nearest(i, 100); if (off) add('fly', `Fly from ${off.city}`, 'The nearest airport to this view', { from: off.icao, fromAt: spot(off), start: 'runway' });
     walk('Walk here', 'Start in the middle of this view', i);
   }
-  add('fly', 'Fly the Earth', 'Any aircraft, from any airport'); add('walk', 'Walk the Earth', 'Make your own person and explore on foot'); return out;
+  add('fly', 'Fly the Earth', 'Any aircraft, from any airport'); add('walk', 'Walk the Earth', 'Make your own person and explore on foot'); add('universe', 'Explore the universe', 'From the Moon to the farthest galaxies'); return out;
 }
 $('gamesOpen').addEventListener('click', () => {
   $('gameList').replaceChildren(...gameLinks().map(g => { const li = document.createElement('li'), a = document.createElement('a'), t = document.createElement('span'); a.href = g.url; a.target = '_blank'; a.rel = 'noopener'; a.title = 'Opens in a new tab'; a.addEventListener('click', () => $('games').close()); a.innerHTML = `<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${GAME_ICON[g.game]}"/></svg>`; t.append(Object.assign(document.createElement('b'), { textContent: g.name }), Object.assign(document.createElement('small'), { textContent: g.about })); a.append(t); li.append(a); return li; }));
@@ -870,7 +881,7 @@ const view = {
   }
 };
 dock(); start();
-worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), app: $('app'), calm, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); }, onPick: p => choose(p), onPlace: visit }); })
+worldModule.then(m => { ground = m.createWorld({ canvas: $('scene'), closeCanvas: $('close3d'), app: $('app'), calm, airports: () => airports ?? {}, onReveal() { revealedAt = performance.now(); $('scene').classList.add('on'); }, onProblem(err) { console.error(err); toast('Map imagery did not load. Check your connection.', 6000); }, onPick: p => choose(p), onPlace: visit }); })
   .catch(err => { console.error(err); $('stage').classList.remove('day'); toast('The 3D view could not start in this browser.', 6000); });
 (function loop(now) {
   tick(now);

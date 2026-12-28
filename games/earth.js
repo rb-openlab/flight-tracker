@@ -265,16 +265,16 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const key = `${m.x}/${m.y}`; if (seas.has(key)) return; seas.set(key, m); if (seas.size > 400) seas.delete(seas.keys().next().value); let changed = false; for (let z = 13; z >= 7; z--) { const k = 14 - z, h = heights.get(`${z}/${m.x >> k}/${m.y >> k}`); if (!h?.data) continue; if (lay(h, z, m.x >> k, m.y >> k, m)) changed = true; if (m.sea && calm(h, z, m.x >> k, m.y >> k, m)) changed = true; } if (!changed) return;
     for (const t of tiles.values()) { if (t.state !== 2 || t.z < 11) continue; const k = t.z - 14; if (k >= 0 ? t.x >> k !== m.x || t.y >> k !== m.y : m.x >> -k !== t.x || m.y >> -k !== t.y) continue; t.stale = true; }
   }
-  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = []; let settled = false, nearby = false, budget = 0;
+  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = []; let settled = false, nearby = false, underfoot = false, budget = 0;
   /* every frame: free places go to the next pieces of land. During play only a few at a time, so that no frame is late */
   function fetchMore() { for (let left = nearby ? 3 : 10; left > 0 && running < 10 && wanted.length; left--) { const [, t, own] = wanted.shift(); load(t, own); } }
   function chooseTiles(everyWay) {
-    frame++; wanted = []; shown.length = 0; budget = 0; let whole = true, round_ = true; const miss = gap => { whole = false; if (gap < 2500) round_ = false; }; frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frame++; wanted = []; shown.length = 0; budget = 0; let whole = true, round_ = true, feet = true; const miss = gap => { whole = false; if (gap < 2500) round_ = false; if (gap < 300) feet = false; }; frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const reach = Math.sqrt(Math.max(1, eye.lengthSq() - R * R)) + 260000, detail = small ? .5 : .4;
     const visible = t => { const d = eye.distanceTo(t.mid) - t.r; if (d > reach) return false; if (d < everyWay) return true; sphere.center.copy(t.mid).sub(origin); sphere.radius = t.r; return frustum.intersectsSphere(sphere); };
     const visit = (z, x, y) => {
       const t = tileInfo(z, x, y); if (!visible(t)) return true; t.used = frame; const gap = eye.distanceTo(t.mid) - Math.min(t.r, t.width) * .7, close = Math.max(20, gap), split = z < FINE && budget < 460 && (t.width / close > detail || (z < 14 && t.fields.length && close < 24000));
-      const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now())) || (own && needs(t))) wanted.push([z + (z > 5 ? close / 400000 : 0) + (own ? 0 : 1.5), t, own]);
+      const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now())) || (own && needs(t))) wanted.push([z + (z > 5 ? close / 400000 : 0) + (z > 9 && close > 1200 ? 3 : 0) + (own ? 0 : 1.5), t, own]);      /* the land at your feet comes before the hills */
       if (split) { budget++; const mark = shown.length, done = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const from = shown.length; done[k] = visit(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)) ? 1 : 0; if (!done[k]) shown.length = from; } if (done.every(Boolean)) return true; whole = false; if (t.state !== 2) { shown.length = mark; return false; } t.uniforms.gone.value.set(...done); shown.push(t); return true; }
       else if (t.state !== 2) { if (t.state !== 3) miss(gap); return false; }
       if (t.z <= 14 && !t.tex && !t.none) miss(gap); t.uniforms.gone.value.set(0, 0, 0, 0); shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
@@ -284,7 +284,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     tiles.forEach(t => { if (t.mesh) t.mesh.visible = false; }); shown.forEach(t => { t.mesh.visible = true; });
     wanted.sort((a, b) => a[0] - b[0]); fetchMore();
     if (tiles.size > 1000) [...tiles.values()].filter(t => t.z > 3 && t.state !== 1 && !t.asking && frame - t.used > 30).sort((a, b) => a.used - b.used).slice(0, 300).forEach(t => { if (tiles.has(t.key)) drop(t); });
-    settled = whole; nearby = round_;                             // nearby: the land within 2.5 km is complete, whatever is still loading at the horizon
+    settled = whole; underfoot = feet; nearby = round_;                             // nearby: the land within 2.5 km is complete, whatever is still loading at the horizon
   }
 
   /* ── Streets and buildings, prepared by the worker ── */
@@ -442,7 +442,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
         float m = length(view), s = dot(up, sun), day = smoothstep(-.10, .12, s), e = min(q.x, size.x - q.x), y = abs(q.y), half_ = size.y / 2.; vec3 dir = toWorld * (view / m); vec3 c = vec3(.30, .305, .315) * (.9 + .2 * noise(q * vec2(.06, .7))) * mix(1., .85 + .3 * noise(q * 11.), 1. - smoothstep(10., 80., m));
         c = mix(c, vec3(.16), .55 * smoothstep(150., 320., e) * smoothstep(900., 500., e) * smoothstep(9., 3., y) * (.6 + .4 * noise(q * vec2(.02, 1.6)))); float paint = bar(y, half_ - 2.2, half_ - 1.2) + bar(y, 0., .45) * step(90., e) * step(fract(q.x / 50.), .6) + bar(e, 8., 38.) * step(3., y) * step(y, half_ - 4.) * step(fract(y / 3.6), .5);
         paint += bar(e, 400., 450.) * bar(y, 9., 16.) + bar(e, 160., 182.) * bar(y, 9., 15.) * step(fract(y / 3.), .6) + bar(e, 560., 582.) * bar(y, 9., 13.) * step(fract(y / 3.), .6); c = mix(c, vec3(.88), min(1., paint) * .88);
-        vec3 lit = c * (.62 + .62 * max(s, 0.) * shadowed(view) * (1. - shade * .8)), black = c * vec3(.16, .19, .30); float w = max(1., m / 500.), lamp = smoothstep(.10, .03, abs(fract(q.x / 30.) - .5) / w) * smoothstep(1.6, .4, y / w), side = smoothstep(.06, .02, abs(fract(q.x / 60.) - .5) / w) * smoothstep(1.6, .4, abs(y - half_ + .8) / w);
+        vec3 lit = c * (.62 + .62 * max(s, 0.) * shadowed(view) * (1. - shade * .8)), black = c * vec3(.16, .19, .30); float w = max(1., m / 500.), lw = w * clamp(m / 160., .07, 1.), lamp = smoothstep(.10, .03, abs(fract(q.x / 30.) - .5) / lw) * smoothstep(1.6, .4, y / lw), side = smoothstep(.06, .02, abs(fract(q.x / 60.) - .5) / w) * smoothstep(1.6, .4, abs(y - half_ + .8) / w);
         vec3 lights = vec3(1., .96, .86) * (lamp * .8 + side * 1.2) + vec3(.2, 1., .5) * bar(e, 0., 4.) * step(fract(q.y / 3.), .35); vec3 seen = mix(black, lit, day) * (1. - .3 * wetness); seen = mix(seen, vec3(.85, .88, .93) * mix(.2, 1., day), min(.6, snowy) * .6 * noise(q * vec2(.1, .8))); seen = mix(seen, horizonLight(s, .4), wetness * (.03 + .5 * pow(1. - max(dot(-dir, up), 0.), 4.))); gl_FragColor = vec4(air(seen + c * beams(dir * m, up) + lights * (1. - day * .85) * (1. + wetness * .5), up, dir, m / 1000.), 1.); if (probing > .5) gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.), vec3(2.2));
       }` });
   let lastField = V();
@@ -515,7 +515,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     camera.near = split; camera.updateProjectionMatrix(); S.shadowMat.value.multiplyMatrices(lamp.shadow.matrix, camera.matrixWorld); S.scanMat.value.multiplyMatrices(S.scanFrom.value, camera.matrixWorld); camera.layers.enable(1); const calls0 = renderer.info.render; finish.partly(() => renderer.render(scene, camera)); if (lamp.shadow.map) S.shadowMap.value = lamp.shadow.map.texture; const tris = calls0.triangles, calls = calls0.calls;
     renderer.clearDepth(); camera.near = v.near ?? .12; camera.far = split * 1.02; camera.updateProjectionMatrix(); camera.layers.disable(1); renderer.render(scene, camera); camera.layers.enable(1); const nearWas = camera.near, farWas = camera.far; camera.near = v.near ?? .12; camera.far = far; camera.updateProjectionMatrix();
     { const t = Math.tan(camera.fov * rad / 2), p = heaven.sun.clone().applyQuaternion(camera.quaternion.clone().invert()), ahead = -p.z; lens.set(t * camera.aspect, t); let low = 0; if (ahead > .05) { sunSpot.set(p.x / ahead / lens.x * .5 + .5, p.y / ahead / lens.y * .5 + .5); const out = Math.max(Math.abs(sunSpot.x - .5), Math.abs(sunSpot.y - .5)); low = .55 * smooth(1.1, .5, out) * smooth(-.04, .03, s) * (1 - .6 * smooth(.25, .8, s)) * (1 - S.shade.value); } finish.show({ near: nearWas, far: farWas, lens, sun: low > .001 ? sunSpot : null, low, day, shade: grade > 1, now, panes, screen: [W, H] }); }
-    return info = { alt, agl, lat, lon, day, sunHeight: Math.asin(clamp(s, -1, 1)) / rad, settled, nearby, cityNear, paintedNear: !!near.at && near.at.version >= nearSince, citySettled, painted: !!near.at && near.at.version === version, tiles: shown.length, waiting: wanted.length + running, refused, cities: cities.size, triangles: tris, calls, workerDead };
+    return info = { alt, agl, lat, lon, day, sunHeight: Math.asin(clamp(s, -1, 1)) / rad, settled, nearby, underfoot, cityNear, paintedNear: !!near.at && near.at.version >= nearSince, citySettled, painted: !!near.at && near.at.version === version, tiles: shown.length, waiting: wanted.length + running, refused, cities: cities.size, triangles: tris, calls, workerDead };
   }
   /* real weather at a place, from Open-Meteo; keeps calm air if it does not answer */
   async function weather(lat, lon) {

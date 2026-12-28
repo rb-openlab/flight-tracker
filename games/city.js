@@ -1,5 +1,6 @@
 /* Worker: turns OpenStreetMap vector tiles into buildings, road markings, street lamps, places and a painted map of what the ground is made of. */
 import { R, rad, TILE_LAT, TILE_LON, ball, metres, facet, CELLS, PAD, seeded, PLAIN, ROAD, PATH, GRASS, SAND, WATER, WOOD } from './geo.js';
+import { raised, stem } from './raised.js';
 import { ShapeUtils, Vector2, Color } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm';
 import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
@@ -67,11 +68,13 @@ function build({ x, y, data, wide, built, fields, bytes, style = PLAINSTYLE }) {
   /* the streets near each of 32 x 32 squares, so that a wall asks only those */
   const beside = Array.from({ length: 1024 }, () => []), rim = 18 / unit, cell = v => Math.min(31, Math.max(0, Math.floor(v / 128))); for (const w of ways) for (let j = cell(Math.min(w[1], w[3]) - rim), j1 = cell(Math.max(w[1], w[3]) + rim); j <= j1; j++) for (let i = cell(Math.min(w[0], w[2]) - rim), i1 = cell(Math.max(w[0], w[2]) + rim); i <= i1; i++) beside[j * 32 + i].push(w);
   const toStreet = (px, py, most) => { most /= unit; for (const [ax, ay, bx, by] of beside[cell(py) * 32 + cell(px)]) { if (Math.min(ax, bx) - most > px || Math.max(ax, bx) + most < px || Math.min(ay, by) - most > py || Math.max(ay, by) + most < py) continue; const ux = bx - ax, uy = by - ay, t = Math.min(1, Math.max(0, ((px - ax) * ux + (py - ay) * uy) / (ux * ux + uy * uy || 1))); if (Math.hypot(px - ax - ux * t, py - ay - uy * t) < most) return true; } return false; };
+  const lift = L.building ? raised(L.building, unit) : null;
   each('building', (f, i) => {
     if (f.type !== 3 || f.properties.hide_3d) return;
-    const told = Math.max(2.6, f.properties.render_height ?? 6), low = f.properties.render_min_height ?? 0;
+    const told_ = Math.max(2.6, f.properties.render_height ?? 6), how = lift.get(i), low_ = how === 'fill' ? 0 : f.properties.render_min_height ?? 0;
     const shapes = []; for (const r of f.loadGeometry().map(round).filter(r => r.length > 2)) { const s = Math.sign(ShapeUtils.area(r)); if (!shapes.length || s === shapes[0].sign) shapes.push({ sign: s, rings: [r] }); else shapes.at(-1).rings.push(r); }
-    for (const { rings, sign } of shapes) {
+    if (how === 'shaft' && shapes[0]) shapes.push({ sign: shapes[0].sign, rings: [stem(shapes[0].rings[0])], told: low_, low: 0 });
+    for (const { rings, sign, told = told_, low = low_ } of shapes) {
       let cx = 0, cy = 0; const R0 = rings[0]; for (const p of R0) { cx += p.x / R0.length; cy += p.y / R0.length; } if (cx < 0 || cy < 0 || cx >= E || cy >= E) continue;     // drawn by the neighbouring tile
       const seed = (Math.imul((R0[0].x + 1 + x * 7919) ^ Math.imul(R0[0].y + y * 104729, 73856093), 2654435761) >>> 0) / 4294967296, dice = seeded(Math.floor(seed * 1e6) + 3);
       const c = new Color(), named = f.properties.colour?.toLowerCase();

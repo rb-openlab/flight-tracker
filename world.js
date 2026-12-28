@@ -84,8 +84,85 @@ function similar(kind = '') {
   return engine === 'P' || engine === 'E' ? 'pa28' : kind ? 'ask21' : 'a320';
 }
 
+/* the nearest shape for types the aircraft list does not know, from their class: L2J is a landplane with 2 jets, then its weight L, M or H */
+function nearestType(kind = '') {
+  const [body, n, engine] = kind, heavy = kind.endsWith('H');
+  if (body === 'H' || body === 'G' || body === 'T') return 'EC35';
+  if (engine === 'J') return heavy ? (n === '4' ? 'A343' : 'B763') : n === '4' ? 'B462' : 'C56X';
+  if (engine === 'T') return n === '1' || kind.endsWith('L') ? 'P28A' : 'AT72';
+  return engine === 'P' || engine === 'E' ? 'P28A' : kind ? 'GLID' : 'A320';
+}
+
+/* a page opened straight from disk may not start a worker that lives on another site, unless a small local one brings it in */
+function engine(createEarth, options) {
+  if (new URL(import.meta.url).origin === location.origin) return createEarth(options);
+  const Real = window.Worker; window.Worker = class extends Real { constructor(url, o) { super(URL.createObjectURL(new Blob([`import ${JSON.stringify(String(url))};`], { type: 'text/javascript' })), o); } };
+  try { return createEarth(options); } finally { window.Worker = Real; }
+}
+
+/* ───────── Right behind a plane: the engine of the games, games/earth.js, in metres. It draws on its own canvas above the main one, with the same camera, so the change cannot be seen.
+   It starts when the first flight is followed, waits until everything is in place, and steps aside for good where it cannot keep up; the main drawing then simply goes on ───────── */
+async function createClose({ canvas, app, calm, airports, renderOver }) {
+  const { createEarth } = await import('./games/earth.js');
+  const E = engine(createEarth, { canvas, airports, spans: [1600, 9000], onProblem: err => console.warn(err) }), basis = new THREE.Matrix4(); let state = {}, W = 0, H = 0;
+  { const finish = E.finish.show; E.finish.show = o => { const v = E.camera.view; if (o.sun && v?.enabled) { o.sun.x -= v.offsetX / W; o.sun.y += v.offsetY / H; } o.shade = false; finish(o); renderOver(E.renderer); }; }      // contact shade reaches 44 metres; the plane is always farther away
+
+  let span = 60, length = 64, rig = null, rigReady = false, rigJob = 0, rigCode = '', fleet = null;
+  const aircraft = () => fleet ??= Promise.all([import('./games/planes.js'), fetch(new URL('./games/planes.json', import.meta.url)).then(r => { if (!r.ok) throw new Error('The aircraft list answered ' + r.status); return r.json(); })]).catch(err => { fleet = null; throw err; });
+  const skyward = { value: V(0, 1, 0) };
+  /* fields and woods below would tint the belly green. The light from below keeps its strength but loses its colour */
+  const neutral = shader => { shader.uniforms.skyward = skyward; shader.fragmentShader = 'uniform vec3 skyward;\n' + shader.fragmentShader.replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>
+    #if defined(RE_IndirectDiffuse) && defined(RE_IndirectSpecular)
+      { float below = .9 * smoothstep(.45, -.25, dot(normal, (viewMatrix * vec4(skyward, 0.)).xyz)); vec3 grey = vec3(.30, .59, .11); irradiance = mix(irradiance, vec3(dot(irradiance, grey)), below); iblIrradiance = mix(iblIrradiance, vec3(dot(iblIrradiance, grey)), below); radiance = mix(radiance, vec3(dot(radiance, grey)), below); }
+    #endif`); };
+  const trailMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { tint: { value: new THREE.Color() }, power: { value: .5 } },
+    vertexShader: `varying vec2 u; void main() { u = uv; vec3 p = position; p.x *= .5 + 2.4 * uv.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.); }`,
+    fragmentShader: `varying vec2 u; uniform vec3 tint; uniform float power; void main() { float edge = smoothstep(0., .5, .5 - abs(u.x - .5)); gl_FragColor = vec4(tint, edge * smoothstep(0., .05, u.y) * pow(1. - u.y, 1.5) * power); }` });
+  const trails = [-1, 1].map(() => { const m = new THREE.Mesh(new THREE.PlaneGeometry(3, 420, 1, 40).translate(0, -210, 0).scale(1, -1, 1).rotateX(Math.PI / 2), trailMat); m.renderOrder = 6; return m; });
+  const park = old => { if (!old) return; E.remove(old.root); old.root.remove(...trails); old.root.traverse(m => { if (m.isMesh) m.geometry.dispose(); }); };
+  async function choosePlane(type, kind) {
+    const job = ++rigJob; pace.was = -1e9; let planes, rows; try { [planes, rows] = await aircraft(); } catch (err) { console.warn(err); if (job === rigJob) setTimeout(() => { if (job === rigJob) choosePlane(type, kind); }, 4000); return; }
+    if (job !== rigJob) return; const code = rows[type] ? type : nearestType(kind); if (code === rigCode && rig) return;
+    const row = rows[code], next = planes.createRig(E, code, row), old = rig; next.root.visible = rigReady = false; E.scene.add(next.root); rig = next; rigCode = code; park(old); [, , length, span] = row;
+    const jets = next.engines.map(p => p.x).filter(x => x > .5), side = jets.length ? jets.reduce((a, b) => a + b, 0) / jets.length : span * .17, y = next.engines.length ? next.engines[0].y : 0;
+    trails.forEach((m, i) => { m.position.set((i ? 1 : -1) * side, y, length * .06); m.scale.x = clamp(span / 50, .3, 1.3); });
+    const slow = setTimeout(() => { if (rig === next) rigReady = true; }, 5000);                    // the true model is late: show the simpler shape until it is here
+    await next.ready; next.root.traverse(m => { for (const t of [m.material].flat()) if (t?.isMeshStandardMaterial) t.onBeforeCompile = neutral; }); if (rig === next) { next.root.add(...trails); await E.warm(next.root); rigReady = true; } clearTimeout(slow);
+  }
+
+  /* real weather where the plane is, once it is low enough to matter. Above the clouds the Sun shines whatever they hide */
+  const CALM = { cover: .2, wind: 3, from: 250, visibility: 40000 }, air = { at: null, since: -1e9, now: null, set: null, want: null, busy: false };
+  function weatherNow(now, up, alt) {
+    const low = alt < 16000;
+    if (low && !air.busy && (!air.at || air.at.angleTo(up) * R > 40 || now - air.since > 600000) && now - air.since > 2500) {
+      const at = up.clone(); if (air.at && air.at.angleTo(up) * R > 150) air.now = null; air.busy = true; air.since = now; air.at = at; E.weather(...latLon(up)).then(w => { air.now = w; }).catch(err => console.warn('Weather', err.message)).finally(() => { air.busy = false; });
+    }
+    const w = air.now ?? CALM; if (air.set !== w) { E.setWeather(w, !self.on || !air.set); air.set = w; air.want = { ...E.air }; }
+    const over = smooth(E.clouds.base + 200, E.clouds.base + 2600, alt), far = smooth(3000, 14000, alt), q = air.want; E.air.shade = q.shade * (1 - over); E.air.murk = q.murk + (1 - q.murk) * far; E.air.fog = q.fog * (1 - far); E.clouds.cover = w.cover * (1 - smooth(16000, 26000, alt));
+  }
+
+  /* on: its picture is the one to show. tired: this computer cannot keep up with it, even with the smallest picture */
+  const pace = { was: 0, seen: 0, late: 0, bad: 0, turn: 0, since: 0 };
+  const self = { on: false, tired: false, choosePlane, pause: () => { pace.was = -1e9; }, settled: () => rigReady && !!state.settled && !!state.nearby, info: () => ({ triangles: state.triangles, tiles: state.tiles, waiting: state.waiting, grade: E.grade, size: E.size }),
+    /* o: camera (kilometres), pose, right, at (the plane), ms, day. Until its picture is wanted it draws only every third time, and after a minute without getting ready it leaves the view to the main drawing */
+    draw(now, o) {
+      if (!self.on) { if (now - pace.was > 1000) { pace.since = now; E.size = devicePixelRatio > 1.4 ? .74 : 1; } if (now - pace.since > 60000) { self.tired = true; return; } if (pace.turn++ % 3) return; }
+      W = app.clientWidth; H = app.clientHeight; const { camera, pose, right } = o, { up, ahead } = pose, c = camera.view, t = calm ? 0 : now / 1000, dt = clamp((now - pace.was) / 1000, 0, .1); if (c?.enabled) E.camera.setViewOffset(W, H, c.offsetX, c.offsetY, W, H); else if (E.camera.view) E.camera.clearViewOffset();
+      const at = o.at.clone().multiplyScalar(1000);
+      if (rig) {
+        const m = rig.root; m.visible = rigReady; m.quaternion.setFromRotationMatrix(basis.makeBasis(right, up, ahead.clone().negate())); m.rotateX(pose.pitch * rad + Math.sin(t * .37) * .006); m.rotateZ(Math.sin(t * .5) * .022); skyward.value.copy(up); E.put(m, at);
+        rig.update(calm ? 0 : dt, calm ? 700 : now, { gear: 0, engine: .8, flaps: 0, rolling: 0, night: 1 - o.day, land: 0 });
+        const cold = pose.alt > 7500; trails.forEach(m => { m.visible = cold; }); trailMat.uniforms.tint.value.setRGB(1, .88 + .12 * o.day, .82 + .18 * o.day); trailMat.uniforms.power.value = .10 + .45 * o.day;
+      }
+      weatherNow(now, up, pose.alt); state = E.draw(now, { eye: camera.position.clone().multiplyScalar(1000), quat: camera.quaternion, fov: camera.fov, ms: o.ms, focus: at, shadow: Math.max(110, span * 1.6), split: 45, near: .3, around: 700 });
+      const d = now - pace.was; pace.was = now; if (!self.on || d <= 0 || d > 250) { pace.seen = pace.late = 0; return; } pace.seen++; if (d > 21) pace.late++;
+      if (pace.seen >= 120) { pace.bad = pace.late / pace.seen > .15 && E.size < .7 ? pace.bad + 1 : 0; pace.seen = pace.late = 0; if (pace.bad >= 3) self.tired = true; }
+    } };
+  return self;
+}
+
 /* ───────── World ───────── */
-export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, onPlace }) {
+export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal, onProblem, onPick, onPlace }) {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio)); renderer.autoClear = false;
   const small = Math.min(innerWidth, innerHeight) < 600;
@@ -294,7 +371,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     const key = `${x}/${y}`, mine = epoch, c = { used: frame, group: null }; cities.set(key, c); cityJobs++;
     try {
       planet ??= fetch('https://tiles.openfreemap.org/planet').then(r => r.json()).then(j => j.tiles[0]);
-      const [open, url] = await Promise.all([vector(), planet]), res = await fetch(url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(25000) });
+      const [open, url, { raised, stem }] = await Promise.all([vector(), planet, import('./games/raised.js')]), res = await fetch(url.replace('{z}', 14).replace('{x}', x).replace('{y}', y), { signal: AbortSignal.timeout(25000) });
       if (!res.ok) throw new Error('Map tile answered ' + res.status);
       const tile = open(await res.arrayBuffer()), hx = x >> 2, hy = y >> 2, ht = heightTile(12, hx, hy); await ht.ready;
       if (mine !== epoch) return;
@@ -303,14 +380,15 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
       const high = (px, py) => level(corner(px / E, py / E), Math.max(0, sample(ht.data, (x - hx * 4 + px / E) / 4, (y - hy * 4 + py / E) / 4))), group = new THREE.Group(), o = V(), p2 = V(), nn = V();
       const mesh = (parts, mat, order) => { if (!parts.pos.length) return; const g = new THREE.BufferGeometry(); for (const [name, size, data] of parts.list()) g.setAttribute(name, new THREE.Float32BufferAttribute(data, size)); if (parts.index) g.setIndex(parts.index); const m = new THREE.Mesh(g, mat); m.renderOrder = order; group.add(m); };
 
-      const B = { pos: [], lay: [], tint: [], wall: [], index: [], list() { return [['position', 3, this.pos], ['lay', 3, this.lay], ['tint', 3, this.tint], ['wall', 3, this.wall]]; } }, bl = tile.layers.building;
+      const B = { pos: [], lay: [], tint: [], wall: [], index: [], list() { return [['position', 3, this.pos], ['lay', 3, this.lay], ['tint', 3, this.tint], ['wall', 3, this.wall]]; } }, bl = tile.layers.building, lift = bl ? raised(bl, perUnit) : null;
       for (let i = 0; bl && i < bl.length && B.pos.length < 1.8e6; i++) {
         const f = bl.feature(i); if (f.type !== 3 || f.properties.hide_3d) continue;
-        const top = Math.max(3, f.properties.render_height ?? 6), low = f.properties.render_min_height ?? 0, seed = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296;
+        const top_ = Math.max(3, f.properties.render_height ?? 6), how = lift.get(i), low_ = how === 'fill' ? 0 : f.properties.render_min_height ?? 0, seed = (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296;
         const colour = new THREE.Color(); const named = f.properties.colour?.toLowerCase(); if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(named) || named in THREE.Color.NAMES) colour.set(named).convertLinearToSRGB().lerp(PALE, .45); else colour.setHSL(.07 + seed * .05, .05 + seed * .14, .66 + seed * .2).convertLinearToSRGB();
         const rings = f.loadGeometry().map(r => { const q = r.map(a => new THREE.Vector2(a.x, a.y)); if (q.length > 1 && q[0].equals(q.at(-1))) q.pop(); return q; }).filter(r => r.length > 2), shapes = [];
         for (const r of rings) { const area = THREE.ShapeUtils.area(r); if (!shapes.length || Math.sign(area) === shapes[0].sign) shapes.push({ sign: Math.sign(area), rings: [r] }); else shapes.at(-1).rings.push(r); }
-        for (const { rings: rs, sign } of shapes) {
+        if (how === 'shaft' && shapes[0]) shapes.push({ sign: shapes[0].sign, rings: [stem(shapes[0].rings[0])], top: low_, low: 0 });
+        for (const { rings: rs, sign, top = top_, low = low_ } of shapes) {
           const c0 = rs[0].reduce((a, b) => a.add(b), new THREE.Vector2()).divideScalar(rs[0].length); if (c0.x < 0 || c0.y < 0 || c0.x >= E || c0.y >= E) continue;     // drawn by the neighbouring tile
           const g = high(c0.x, c0.y), start = B.pos.length / 3; spot(0, 0, 0, o);
           for (const r of rs) for (const q of r) { spot(q.x, q.y, g + top, o); B.pos.push(o.x, o.y, o.z); B.lay.push(mid.x, mid.y, mid.z); B.tint.push(colour.r * .86, colour.g * .87, colour.b * .9); B.wall.push(-1, 0, 0); }
@@ -485,6 +563,20 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     try { const m = await garage.get(name); if (job === modelJob) { fitPlane(m, name); modelName = name; app.dataset.plane = name; } } catch (err) { garage.delete(name); console.warn(err); if (job === modelJob) { fitPlane(plain()); modelName = ''; } }
   }
 
+  /* the weather at a place in a few words and degrees, from Open-Meteo; the same for a quarter of an hour */
+  const skies = new Map(), words = (code, cover, fog) => code >= 95 ? 'Thunderstorm' : (code >= 71 && code <= 77) || code === 85 || code === 86 ? 'Snow' : code === 65 || code === 67 || code === 82 ? 'Heavy rain' : code === 63 || code === 66 || code === 81 ? 'Rain' : (code >= 51 && code <= 61) || code === 80 ? 'Light rain' : code === 45 || code === 48 || fog < 1000 ? 'Fog' : cover > 85 ? 'Overcast' : cover > 50 ? 'Cloudy' : cover > 20 ? 'Some clouds' : 'Clear';
+  function weather(lat, lon) {
+    const k = `${lat.toFixed(1)}/${lon.toFixed(1)}`, had = skies.get(k); if (had && Date.now() - had.at < 900000) return had.job;
+    const job = fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat.toFixed(2)}&longitude=${lon.toFixed(2)}&current=temperature_2m,cloud_cover,weather_code,visibility`, { signal: AbortSignal.timeout(12000) }).then(res => { if (!res.ok) throw new Error('Weather answered ' + res.status); return res.json(); }).then(({ current: c }) => ({ temp: c.temperature_2m, words: words(c.weather_code, c.cloud_cover, c.visibility ?? 1e5) }));
+    if (skies.size > 60) skies.clear(); skies.set(k, { at: Date.now(), job }); return job;
+  }
+  let here = null; function weatherHere(n, dist) { if (dist > 40) return here = null; const [lat, lon] = latLon(n), k = `${lat.toFixed(1)}/${lon.toFixed(1)}`; if (here?.k !== k && (!here || performance.now() - here.at > 1500)) { const mine = here = { k, at: performance.now(), w: null }; weather(lat, lon).then(w => { mine.w = w; }, () => {}); } return here?.w ?? null; }
+
+  /* ── Hand the view right behind a plane to the engine of the games, when it is ready and able. Phones keep the lighter drawing: two 3D pictures at once is a lot of memory for them ── */
+  let close = null, closeJob = null, shownAt = 0; const covered = now => !!close?.on && now - shownAt > 700;
+  const wantClose = () => { if (closeJob || small || !closeCanvas) return; closeJob = createClose({ canvas: closeCanvas, app, calm, airports: airports?.() ?? {}, renderOver: by => { const old = dots.material.size; dots.material.size = 4 * by.getPixelRatio(); by.render(guide, guideCam); dots.material.size = old; } }).then(c => { close = c; if (flight) c.choosePlane(flight.type, flight.kind); }).catch(err => { console.warn('The close view did not start', err); }); };
+  const stepIn = (now, on) => { if (!close || close.on === on) return; close.on = on; shownAt = now; if (!on) close.pause(); closeCanvas.classList.toggle('on', on); };
+
   /* ── Route ── */
   let flight = null, FROM, HERE, TO, ARC = 1, SPLIT = .5, mid = V(1, 0, 0), north = V(0, 1, 0), farAt = 3.5 * R, shift = [0, 0], fitted = '', cruise = 10000;
   const along = f => f < SPLIT ? slerp(FROM, HERE, SPLIT ? f / SPLIT : 1) : slerp(HERE, TO, SPLIT < 1 ? (f - SPLIT) / (1 - SPLIT) : 1);
@@ -502,7 +594,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     strips.forEach(m => { world.remove(m); m.geometry.dispose(); m.material.dispose(); }); strips = []; [...cities.keys()].forEach(dropCity);
     const before = fields; fields = [layRunways(next.from), layRunways(next.to)];
     [...tiles.values()].filter(t => t.z > 6 && [...before, ...fields].some(f => f.at.clone().multiplyScalar(R).distanceTo(t.c) < t.r + f.near + 6)).forEach(t => { if (t.state !== 1) drop(t); else epoch++; });   // reshape the ground around the airports
-    orbit.yaw = orbit.tilt = 0; orbit.zoom = 1; revealed = 0; choosePlane(next.type, next.kind);
+    orbit.yaw = orbit.tilt = 0; orbit.zoom = 1; revealed = 0; stepIn(0, false); choosePlane(next.type, next.kind); close?.choosePlane(next.type, next.kind);
   }
 
   /* ── Takeoff and landing, flown on the real runway that best fits the route ── */
@@ -728,14 +820,14 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     planesMat.uniforms.size.value = (8 + 16 * smooth(Math.log(fit * .8), Math.log(500), Math.log(g.dist))) * 1.42 * renderer.getPixelRatio(); planesMat.uniforms.aspect.value = W / H; planesMat.uniforms.eyeAt.value.copy(S.cam.value);
     guideCam.copy(camera, false); guideCam.near = .03; guideCam.updateProjectionMatrix(); guideCam.updateMatrixWorld();
     renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); if (traffic.n) renderer.render(trafficScene, guideCam);
-    return info = { earth: true, light: false, wide: true, near: g.dist < fit * .75, dest: null, tip: spot && { at: spot, plane: traffic.list[g.hot] }, named, lat: g.lat, lon: g.lon, dist: g.dist, lean: g.lean, head: g.head, alt: high * 1000, agl: clear * 1000, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((q, c) => q + (c.buildings ?? 0), 0), planes: traffic.n };
+    return info = { earth: true, light: false, wide: true, near: g.dist < fit * .75, dest: null, tip: spot && { at: spot, plane: traffic.list[g.hot] }, named, weather: weatherHere(n, g.dist), lat: g.lat, lon: g.lon, dist: g.dist, lean: g.lean, head: g.head, alt: high * 1000, agl: clear * 1000, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((q, c) => q + (c.buildings ?? 0), 0), planes: traffic.n };
   }
 
   let blend = 1, blendFrom = 1, blendTo = 1, blendStart = 0, revealed = 0, lastChoice = 0, lastEye = V(0, 0, 0), info = {}, opened = 0, arrive = null;
   function draw(now, view) {
     const w = app.clientWidth, h = app.clientHeight; if (w !== W || h !== H) { W = w; H = h; renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.max(1, Math.sqrt(6e6 / (W * H))))); renderer.setSize(W, H, false); camera.aspect = planeCam.aspect = W / H; fitted = ''; }
     if (view.hold || !W) return info;
-    if (!view.flight) return drawEarth(now, view);
+    if (!view.flight) { stepIn(now, false); return drawEarth(now, view); }
     const dive = globe.on && revealed && !calm && !view.show ? { dir: eye.clone().normalize(), high: eye.length() - R, turn: camera.quaternion.clone(), shift: camera.view ? [camera.view.offsetX, camera.view.offsetY] : [0, 0] } : null;
     if (globe.on) { globe.on = false; room = null; canvas.style.cursor = ''; fingers.clear(); }
     if (flight !== view.flight) setFlight(view.flight);
@@ -781,7 +873,7 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     camera.near = clamp(clear * .18, .004, 2500); camera.far = Math.sqrt(eye.lengthSq() - R * R) + 700; camera.updateProjectionMatrix(); camera.updateMatrixWorld();
     S.cam.value.copy(eye).divideScalar(R); S.high.value = high; toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon.at).multiplyScalar(60.3).sub(S.cam.value).normalize();
 
-    if (now - lastChoice > 120 || eye.distanceTo(lastEye) > clear * .3) { lastChoice = now; lastEye.copy(eye); chooseTiles(); chooseCities(slerp(up, up.clone().addScaledVector(ahead, .0003).normalize(), 1), blend < .5 ? pose.agl / 1000 : 99); }
+    if (!close?.on && (now - lastChoice > 120 || eye.distanceTo(lastEye) > clear * .3)) { lastChoice = now; lastEye.copy(eye); chooseTiles(); chooseCities(slerp(up, up.clone().addScaledVector(ahead, .0003).normalize(), 1), blend < .5 ? pose.agl / 1000 : 99); }
     if (!revealed && (settled || (shown.length > 3 && now - (view.since ?? now) > 9000))) { revealed = now; onReveal(); }
 
     /* plane */
@@ -793,11 +885,16 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     const wheels = view.show ? (view.show.kind === 'takeoff' ? 1 - smooth(25, 90, pose.agl) : 1) : smooth(700, 450, pose.agl); gear.visible = wheels > .01 && blend < .5; gear.position.y = (1 - wheels) * -bottom * .45; gear.scale.y = Math.max(.05, wheels);
     const cold = pose.alt > 7500 && !view.show && blend < .3; trails.forEach(m => { m.visible = cold; });
 
+    /* right behind the plane the other engine draws; until it is ready this one goes on. Low over a city, on takeoffs and on landings it could not hold 60 pictures a second, so there this one stays */
+    const behind = blend === 0 && revealed && !view.show && pose.agl > (close?.on ? 4600 : 5000); if (behind) wantClose(); if (close && (!behind || close.tired)) stepIn(now, false);
+    if (close && behind && !close.tired) { const lit = smooth(-.12, .10, up.dot(S.sun.value) + Math.min(.06, camHigh * .005)); close.later = { camera, pose, right, at: pos, ms: view.ms, day: lit }; } else if (close) close.later = null;
+    const hidden = covered(now) && behind;
+
     /* light on the plane follows the real Sun, then the Moon */
     const s = up.dot(S.sun.value) + Math.min(.06, camHigh * .005), day = smooth(-.12, .10, s), moonUp = heaven.moonlit * smooth(0, .3, up.dot(S.moon.value)), key = s > -.10 ? S.sun.value : moonUp > .1 ? S.moon.value : up;
     sunLamp.position.copy(key).multiplyScalar(400); if (key.dot(up) < .05) sunLamp.position.addScaledVector(up, 60); sunLamp.color.setRGB(1, .70 + .30 * smooth(0, .3, s), .46 + .5 * smooth(0, .3, s)); if (key !== S.sun.value) sunLamp.color.setRGB(.66, .76, 1);
     sunLamp.intensity = key === S.sun.value ? .5 + 2.1 * smooth(-.10, .22, s) : .25 + .9 * moonUp; fill.position.copy(up); fill.color.setRGB(.60 + .4 * day, .70 + .3 * day, 1); fill.groundColor.setRGB(.10 + .32 * day, .11 + .33 * day, .20 + .22 * day); fill.intensity = .75 + .55 * day;
-    if (!envSun || envSun.angleTo(S.sun.value) > .03 || Math.abs(envSun.high - high) > Math.max(1, high * .6)) { const keep = envMap; envMap = pmrem.fromScene(skyScene, .02, .1, 10); hangar.environment = envMap.texture; keep?.dispose(); envSun = S.sun.value.clone(); envSun.high = high; }
+    if (!hidden && (!envSun || envSun.angleTo(S.sun.value) > .03 || Math.abs(envSun.high - high) > Math.max(1, high * .6))) { const keep = envMap; envMap = pmrem.fromScene(skyScene, .02, .1, 10); hangar.environment = envMap.texture; keep?.dispose(); envSun = S.sun.value.clone(); envSun.high = high; }
     hangar.environmentIntensity = .35 + .35 * day; renderer.toneMappingExposure = .95;
     const night = 1 - day; lamps.red.material.opacity = lamps.green.material.opacity = .3 + .7 * night; const beat = calm ? .5 : t % 1.3; lamps.strobes.forEach(l => { l.material.opacity = calm ? .4 : beat < .05 || (beat > .14 && beat < .19) ? 1 : 0; }); lamps.beacon.material.opacity = pose.agl < 3000 && t % 1.1 < .12 ? 1 : 0; lamps.land.forEach(l => { l.material.opacity = pose.agl < 3000 ? .7 * night : 0; });
     trailMat.uniforms.tint.value.setRGB(1, .88 + .12 * day, .82 + .18 * day); trailMat.uniforms.power.value = .10 + .45 * day + .12 * moonUp;
@@ -816,16 +913,19 @@ export function createWorld({ canvas, app, calm, onReveal, onProblem, onPick, on
     path.visible = blend > .02; if (path.visible) { const q = path.geometry.attributes.position; for (let i = 0; i < 300; i++) { p.copy(along(view.f * i / 299)).multiplyScalar(R + farAt * .004).sub(pos); q.setXYZ(i, p.x, p.y, p.z); } q.needsUpdate = true; path.position.copy(pos); path.updateMatrixWorld(); path.material.opacity = blend; path.material.color.copy(amber); }
     const light = smooth(-.12, .10, eye.clone().normalize().dot(S.sun.value)) > .8 && high < 60; dots.material.color.copy(light ? noon : amber);
 
-    renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); renderer.render(guide, guideCam);
-    renderer.clearDepth(); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.render(hangar, planeCam);
+    if (!hidden) {
+      renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); renderer.render(guide, guideCam);
+      renderer.clearDepth(); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.render(hangar, planeCam);
+    }
+    if (close?.later) { close.draw(now, close.later); if (!close.on && close.settled()) stepIn(now, true); }
 
     /* destination label */
     const spot = TO.clone().multiplyScalar(R + flight.to.elev / 1000), seen = !view.show && eye.dot(TO) > R && (1 - view.f) * flight.total > 6, q = spot.project(camera);
-    info = { light, wide: blend > .5, show: !!view.show, dest: seen && q.z < 1 && !(blend > 0 && blend < 1) ? [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H] : null, alt: pose.alt, agl: pose.agl, speed: pose.speed, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((n, c) => n + (c.buildings ?? 0), 0), sunHeight: Math.asin(clamp(up.dot(S.sun.value), -1, 1)) / rad, moonHeight: Math.asin(clamp(up.dot(S.moon.value), -1, 1)) / rad, moonlit: heaven.moonlit, triangles: renderer.info.render.triangles };
+    info = { light, wide: blend > .5, show: !!view.show, dest: seen && q.z < 1 && !(blend > 0 && blend < 1) ? [(q.x * .5 + .5) * W, (-q.y * .5 + .5) * H] : null, alt: pose.alt, agl: pose.agl, speed: pose.speed, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((n, c) => n + (c.buildings ?? 0), 0), sunHeight: Math.asin(clamp(up.dot(S.sun.value), -1, 1)) / rad, moonHeight: Math.asin(clamp(up.dot(S.moon.value), -1, 1)) / rad, moonlit: heaven.moonlit, triangles: renderer.info.render.triangles, blend, close: close && { on: close.on, tired: close.tired, ...close.info() } };
     return info;
   }
   /* back to the whole Earth, turned to a given place */
   const explore = (lat, lon) => { Object.assign(globe, { lat, lon, dist: calm ? 0 : 60, head: 0, tilt: 0, idle: false, glide: null, aim: null, fly: calm ? null : { lat, lon, from: 60, time: 2600 } }); };
   const flyTo = (lat, lon, dist) => { if (calm) Object.assign(globe, { lat, lon, dist, goal: dist, idle: false }); else Object.assign(globe, { idle: false, glide: null, aim: null, fly: { lat, lon, dist, from: globe.dist || 12000, time: 2600 } }); };
-  return { draw, explore, flyTo, zoom: zoomBy, placed: i => onScreen(i), fly: kind => fly(kind), ready: () => settled && citySettled, info: () => info, orbit };
+  return { draw, explore, flyTo, zoom: zoomBy, placed: i => onScreen(i), fly: kind => fly(kind), weather, ready: () => settled && citySettled, info: () => info, orbit };
 }
