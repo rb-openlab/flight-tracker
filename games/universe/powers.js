@@ -33,7 +33,7 @@ export function crash(M, m, R, r, v, skew) {
 }
 export function createPowers({ bodies, make, relAt, days, onImpact, onGone, onSwallow, onPass = () => {}, onEnd = () => {}, say, slow }) {
   const softness = (b, root) => b.kind === 'hole' || b.ember || !(root > 0) ? 0 : b.kind === 'star' ? b.r / root : b.r < 100 ? 0 : 1.69 * b.r / root;   /* how near is too near: things held together by their own weight are pulled apart by tides (Sridhar and Tremaine 1992) */
-  const g = createGravity(hit, { softness }), v = V3(), w = V3(), m1 = new THREE.Matrix4(); let on = false, count = 0, checked = 0, lagging = 0; const novas = [];
+  const KEPT = ['name', 'kind', 'gm', 'gm0', 'r', 'temp', 'light', 'dead', 'loose', 'ember', 'dwarf', 'giant', 'made', 'gas', 'air']; const g = createGravity(hit, { softness }), v = V3(), w = V3(), m1 = new THREE.Matrix4(); let on = false, count = 0, checked = 0, lagging = 0; const novas = [];
   const speedOf = b => { const h = b.up && b.up !== 'sun' && b.id !== 'moon' ? Math.min(.01, periodOf(b.id) / 3000) : b.id === 'moon' ? .002 : .01, t = days(); return speedAt(b.id, t, h, V3()); };
   const moonsOf = b => [...bodies.values()].filter(m => m.up === b.id && m.id !== 'moon' && !m.dead && !m.loose && b.id !== 'sun');
   const heavy = b => b.gm + (b.id === 'sun' || b.custom ? 0 : moonsOf(b).reduce((s, m) => s + m.gm, 0));   /* moons that still follow their tables pull together with their planet */
@@ -96,7 +96,7 @@ export function createPowers({ bodies, make, relAt, days, onImpact, onGone, onSw
       begin(); if (g.n >= 70) { say('That is as many as fit. Put everything back to start again.'); return null; } const f = GIFTS[kind], b = make({ ...f, id: `made${++count}`, name: f.name, custom: true, up: null, gm: f.gm * scale, r: f.r ? sizeFor(f, scale) : 1, seed: 40 + count * 7.3, says: 'You put this here.' }); sizeOf(b); b.pos.copy(where); b.vel = V3(); if (GAS.has(b.look) && b.gm > JUP_GM * 13) { b.name = 'Brown dwarf'; b.says = 'Too heavy for a planet, too light to burn like a star.'; }
       if (how === 'throw' && target) { const d = v.copy(target.pos).sub(where), far = d.length(), M = target.gm + b.gm, near = target.r + b.r, meet = Math.max(Math.sqrt(2 * M / near) * 1.05, target.kind === 'star' ? 60 : 18), fast = Math.sqrt(Math.max(meet * meet * .3, meet * meet - 2 * M * (1 / near - 1 / far))); b.vel.copy(d).divideScalar(far).multiplyScalar(fast).add(target.vel ?? V3()); }
       else if (how === 'orbit') { let best = null, pull = 0; for (const o of bodies.values()) { if (o.dead || o === b || !(o.gm > b.gm * .5 || o.kind === 'star' && o.gm > 0 && (b.kind === 'star' || b.kind === 'hole'))) continue; const q = o.gm / Math.max(1, w.copy(o.pos).sub(where).lengthSq()), hill = o.kind === 'star' || o.kind === 'hole' ? Infinity : o.pos.distanceTo(bodies.get('sun').pos) * Math.cbrt(o.gm / SUN_GM / 3) * .5; if (w.length() < hill && (q > pull || hill < Infinity)) { best = o; pull = hill < Infinity ? Infinity : q; } } if (best) { const d = v.copy(where).sub(best.pos), s = Math.sqrt((best.gm + b.gm) / d.length()); w.set(0, 1, 0).cross(d); if (w.lengthSq() < 1e-6 * d.lengthSq()) w.set(1, 0, 0); b.vel.copy(w.normalize().multiplyScalar(s)).add(best.vel ?? V3()); b.around = best; } }
-      const i = put(b); if (i < 0) return null; return b;
+      const i = put(b); if (i < 0) return null; b.gift = kind; return b;
     },
     weigh(b, gm) { begin(); const was = b.gm; b.gm = gm; sizeOf(b, was); weighed(b); if (b.id !== 'sun') for (const m of moonsOf(b)) loosen(m); },
     remove(b) { begin(); for (const m of moonsOf(b)) loosen(m); g.remove(b); b.dead = true; onGone(b); }, nova,
@@ -108,6 +108,17 @@ export function createPowers({ bodies, make, relAt, days, onImpact, onGone, onSw
       /* moons follow their tables until something else pulls at them with more than half a hundredth of their planet's pull. Then they are on their own */
       if ((checked += dt) > .15) { checked = 0; const sun = bodies.get('sun'); for (const p of bodies.values()) if (!p.dead && p.up === 'sun') { const own = moonsOf(p); if (!own.length) continue; let tide = 0; for (let i = 0; i < g.n; i++) { const x = g.tag[i]; if (x === p || x.id === 'moon') continue; const d = x.pos.distanceTo(p.pos), extra = x === sun ? Math.max(0, g.m[i] / d ** 3 - SUN_GM / (p.far0 ??= d) ** 3) : g.m[i] / d ** 3; tide = Math.max(tide, extra); } for (const m of own) { const a = m.rel.length(); if (2 * tide * a ** 3 > .005 * p.gm) loosen(m); } } }
       return done;
+    },
+    /* everything that is no longer as nature made it, as plain numbers. Nothing while a star is just ending: that takes only some seconds */
+    keep() {
+      if (!on) return null; if ([...bodies.values()].some(b => b.going)) return undefined; const out = [];
+      for (const b of bodies.values()) { const i = g.find(b), o = { id: b.id }; if (b.custom) Object.assign(o, { gift: b.gift, seed: b.seed, says: b.says }); for (const k of KEPT) if (b[k] !== undefined && b[k] !== null && b[k] !== false) o[k] = b[k]; if (i >= 0) { o.p = Array.from(g.x.slice(i * 3, i * 3 + 3)); o.v = Array.from(g.v.slice(i * 3, i * 3 + 3)); } out.push(o); } return { count, list: out };
+    },
+    /* the same again. The bodies have to stand at their usual places for that day before */
+    restore(d) {
+      const all = d.list.filter(o => bodies.has(o.id) || GIFTS[o.gift]); begin(); g.clear(); count = Math.max(count, d.count | 0);
+      for (const o of all) { const b = bodies.get(o.id) ?? make({ ...GIFTS[o.gift], id: o.id, custom: true, up: null, gm: o.gm, r: o.r, seed: o.seed, says: o.says, name: o.name, gift: o.gift }); for (const k of KEPT) if (o[k] !== undefined) b[k] = o[k]; if (o.p?.every(Number.isFinite) && o.v?.every(Number.isFinite)) { b.pos.fromArray(o.p); b.vel = V3().fromArray(o.v); } }
+      for (const o of all) { const b = bodies.get(o.id); if (o.p && !b.dead) put(b); else if (b.dead) onGone(b); }
     },
     undo() { on = false; g.clear(); novas.length = 0; for (const b of [...bodies.values()]) { if (b.custom) { bodies.delete(b.id); onGone(b, true); continue; } b.dead = b.loose = b.ember = b.dwarf = b.giant = false; b.going = null; b.made = null; b.far0 = undefined; if (b.gm0 !== undefined) b.gm = b.gm0; b.reset?.(); } },
   };
