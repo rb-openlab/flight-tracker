@@ -1,6 +1,7 @@
 /* What anybody can do with an ordinary month, outside of special careers. Each: where it is listed, its name, a short note, when it is possible, what comes of it.
    every: months before it can be done again. x is the person, pet or thing it is about. Money is in what an average earner there would call a dollar. */
 import { COURSES, HOMES, ITEMS } from './path.js';
+import { NIGHTS } from './grown.js';
 const M = (tab, name, note, can, run, every = 1) => ({ tab, name, note, can, run, every }), grown = G => G.age >= 18 && !G.P.jail, inside = G => G.P.jail > 0, he = k => k.sex === 'f' ? 'she' : 'he', near = (k, v) => { if (k) k.bond = Math.min(100, Math.max(0, k.bond + v)); }, cap = s => s[0].toUpperCase() + s.slice(1);
 export const MOVES = {
   /* ───── School and work ───── */
@@ -58,8 +59,9 @@ export const MOVES = {
 };
 function pet(G, kind, price, a, b) { const first = G.one(['Pepper', 'Waffle', 'Major', 'Plum', 'Domino', 'Nugget', 'Duchess', 'Tuesday', 'Gravy', 'Comet']); G.gain(-price); G.P.pets.push({ kind, first, m: 6, life: G.int(a, b) }); G.add('happy', 9); G.note(`You got a ${kind} called ${first}.`); return `${first} the ${kind} inspects the flat, and then owns it.`; }
 /* the list for one place in the menu */
-export const movesFor = (G, tab, x) => Object.entries(MOVES).filter(([, m]) => m.tab === tab && m.can(G, x)).map(([id, m]) => { const key = id + (x ? '/' + (x.id ?? x.first) : ''), at = G.P.did[key]; return { id, name: m.name, note: typeof m.note === 'function' ? m.note(G) : m.note, wait: at !== undefined && G.P.m - at < m.every }; });
-export function make(G, id, x) { const m = MOVES[id], key = id + (x ? '/' + (x.id ?? x.first) : ''); if (!m?.can(G, x) || (G.P.did[key] !== undefined && G.P.m - G.P.did[key] < m.every)) return ''; G.P.did[key] = G.P.m; const t = m.run(G, x); if (m.every > 3 && !G.P.log.some(l => l[1] === t)) G.P.log.push([G.age, t]); return t; }
+const ALL = { ...MOVES, ...NIGHTS };
+export const movesFor = (G, tab, x) => Object.entries(ALL).filter(([, m]) => m.tab === tab && m.can(G, x)).map(([id, m]) => { const key = id + (x ? '/' + (x.id ?? x.first) : ''), at = G.P.did[key]; return { id, name: m.name, note: typeof m.note === 'function' ? m.note(G) : m.note, wait: at !== undefined && G.P.m - at < m.every }; });
+export function make(G, id, x) { const m = ALL[id], key = id + (x ? '/' + (x.id ?? x.first) : ''); if (!m?.can(G, x) || (G.P.did[key] !== undefined && G.P.m - G.P.did[key] < m.every)) return ''; G.P.did[key] = G.P.m; const t = m.run(G, x); if (m.every > 3 && !G.P.log.some(l => l[1] === t)) G.P.log.push([G.age, t]); return t; }
 /* things to aim for in a life: name, what it takes, whether it is done */
 export const AIMS = [
   ['Full circle', 'Live to be a hundred', G => G.age >= 100], ['Paper after paper', 'Finish three courses', G => G.P.done.length >= 3], ['Own front door', 'Own your home without a loan', G => G.P.home.own && !(G.P.home.owed > 0)], ['Six zeros', 'Be worth a million', G => G.worth() >= 1e6 * G.rich], ['Forty years', 'Stay together until you are both old', G => G.age > 64 && G.love()?.married], ['House full', 'Have five children', G => G.P.kids.length >= 5], ['Ark', 'Have five animals at once', G => G.P.pets.length >= 5], ['Household name', 'Become truly famous', G => G.P.fame >= 80], ['Clean slate', 'Reach 70 without a criminal record', G => G.age >= 70 && !G.P.record], ['Over the wall', 'Escape from prison', G => G.P.wanted],

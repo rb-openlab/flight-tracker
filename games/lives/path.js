@@ -5,6 +5,7 @@
 import { JOBS, WAGE, hash, dice, an, lifeOf } from './life.js';
 import { NAMES } from './names.js';
 import { EVENTS } from './events.js';
+import { GROWN } from './grown.js';
 import { CAREERS } from './careers.js';
 const clamp = (v, a = 0, b = 100) => Math.min(b, Math.max(a, v)), cap = s => s[0].toUpperCase() + s.slice(1);
 
@@ -47,7 +48,7 @@ export function createLife(P, W) {
   const kinAge = k => age() + k.d, kin = role => P.kin.find(k => k.role === role && k.alive && kinAge(k) >= 0), sib = () => P.kin.filter(k => /^(sister|brother)$/.test(k.role) && k.alive && kinAge(k) > 2)[0], kid = (lo = 0, hi = 17) => P.kids.find(k => k.m / 12 >= lo && k.m / 12 < hi + 1), name = sex => one(NAMES[P.group]?.[sex] ?? NAMES.en[sex]);
   const sick = (n, tell = true) => { if (P.ill.some(i => i.n === n)) return; P.ill.push({ n, m: 0 }); if (tell) note(`You have ${n}.`); }, well = n => { P.ill = P.ill.filter(i => i.n !== n); }, fame = v => { P.fame = clamp(P.fame + v); }, die = why => { /* nobody dies before they are grown */ if (age() < 18) { P.s.health = Math.max(P.s.health, 30); return; } if (!P.dead) { P.dead = { age: age(), why }; note(`You died at ${age()}. ${why}`); } };
   /* the last one is what everything else leans on: a question that has to be answered before life goes on */
-  const G = { P, W, get age() { return age(); }, get rich() { return rich(); }, roll, chance, one, int, add, gain, raw, can, money, kin, sib, kid, name, sick, well, fame, die, note, cap, kinAge, love: () => W.love(), bond: v => W.bond(v), due: (id, data) => P.due.push([id, data]), trial: (what, months) => { if (age() >= 18) { P.due.push(['trial', { what, months }]); return; } /* a child goes home with a police officer, not to prison */ for (const k of P.kin) if (/mother|father/.test(k.role)) k.bond = clamp(k.bond - 12); add('happy', -10); note(`You were caught ${what}. A police officer drove you home, and nobody spoke in the car.`); }, quit: () => { if (P.job) { P.xp[P.job.n] = (P.xp[P.job.n] ?? 0) + P.job.m; P.job = null; } }, road: id => P.roads[id], leave: id => { delete P.roads[id]; } };
+  const G = { P, W, get age() { return age(); }, /* adult stories are switched on, and this person is an adult */ get adult() { return age() >= 18 && !!W.adult; }, /* switched off: a question that is still open goes away */ calm() { if (P.ask && byId[P.ask.id]?.grown && !G.adult) P.ask = null; }, get rich() { return rich(); }, roll, chance, one, int, add, gain, raw, can, money, kin, sib, kid, name, sick, well, fame, die, note, cap, kinAge, love: () => W.love(), bond: v => W.bond(v), due: (id, data) => P.due.push([id, data]), trial: (what, months) => { if (age() >= 18) { P.due.push(['trial', { what, months }]); return; } /* a child goes home with a police officer, not to prison */ for (const k of P.kin) if (/mother|father/.test(k.role)) k.bond = clamp(k.bond - 12); add('happy', -10); note(`You were caught ${what}. A police officer drove you home, and nobody spoke in the car.`); }, quit: () => { if (P.job) { P.xp[P.job.n] = (P.xp[P.job.n] ?? 0) + P.job.m; P.job = null; } }, road: id => P.roads[id], leave: id => { delete P.roads[id]; } };
 
   /* ───── Money ───── */
   const jobOf = n => JOBS.find(j => j[0] === n), title = () => { const main = Object.keys(P.roads).find(id => CAREERS[id].main); if (P.jail) return 'In prison'; if (main) return CAREERS[main].ranks[P.roads[main].rank][0]; if (P.job) return cap((RANK[P.job.rank][0] + P.job.n)); if (P.study) return `Studies ${COURSES[P.study.c][0].toLowerCase()}`; return P.retired ? 'Retired' : age() < 3 ? 'A baby' : age() < 6 ? 'At home all day' : age() < 18 ? 'At school' : 'Out of work'; };
@@ -93,7 +94,7 @@ export function createLife(P, W) {
   }
 
   /* ───── Questions ───── */
-  const byId = Object.fromEntries(EVENTS.map(e => [e.id, e])); for (const id in CAREERS) for (const e of CAREERS[id].ev ?? []) byId[e.id] = { ...e, road: id };
+  const byId = Object.fromEntries([...EVENTS, ...GROWN].map(e => [e.id, e])); for (const id in CAREERS) for (const e of CAREERS[id].ev ?? []) byId[e.id] = { ...e, road: id };
   const text = (t, d) => typeof t === 'function' ? t(G, d) : t;
   function put(e, d = null) {
     P.seen[e.id] = P.m; const t = text(e.t, d); if (!e.c) { e.f?.(G, d); note(t); return null; } const list = e.c.map((c, i) => [i, c]).filter(([, c]) => !c[2] || c[2](G, d)); P.ask = { id: e.id, d, t, c: list.map(([i, c]) => [i, text(c[0], d)]) }; return P.ask;
@@ -101,7 +102,7 @@ export function createLife(P, W) {
   /* what came of it, in one or two sentences */
   function choose(i) { const A = P.ask, e = byId[A?.id]; if (!e) { P.ask = null; return ''; } news = []; /* an answer about somebody who has left in the meantime */ if (!W.love() && /\blove\(G\)/.test(String(e.c[i][1]))) { P.ask = null; return 'That question has answered itself.'; } const t = e.c[i][1](G, A.d) ?? ''; P.ask = null; P.log.push([age(), `${A.t.split('. ')[0].replace(/[.?!]$/, '')}. ${t}`.slice(0, 260)]); return t; }
   function draw() {
-    const A = age(), l = []; for (const e of Object.values(byId)) { if (e.w === 0 || A < e.a[0] || A > e.a[1]) continue; if (e.road ? !P.roads[e.road] : P.jail ? !e.jail : e.jail) continue; if (P.jail && e.road) continue; const s = P.seen[e.id]; if (s !== undefined && (e.once || P.m - s < (e.cd ?? 110))) continue; if (e.if && !e.if(G)) continue; l.push(e); } const all = l.reduce((a, e) => a + (e.w ?? 1), 0); let q = roll() * all; for (const e of l) if ((q -= e.w ?? 1) < 0) return e; return null;
+    const A = age(), l = []; for (const e of Object.values(byId)) { if (e.w === 0 || A < e.a[0] || A > e.a[1] || e.grown && !G.adult) continue; if (e.road ? !P.roads[e.road] : P.jail ? !e.jail : e.jail) continue; if (P.jail && e.road) continue; const s = P.seen[e.id]; if (s !== undefined && (e.once || P.m - s < (e.cd ?? 110))) continue; if (e.if && !e.if(G)) continue; l.push(e); } const all = l.reduce((a, e) => a + (e.w ?? 1), 0); let q = roll() * all; for (const e of l) if ((q -= e.w ?? 1) < 0) return e; return null;
   }
   function month() {
     P.m++; economy(); /* pocket money, as long as the jar is not full */ if (age() >= 6 && age() < 18 && (kin('mother') || kin('father')) && W.coins < 160 * rich()) W.coins = Math.round(W.coins + (3 + age()) * rich()); body(); if (P.dead) return; study(); if (P.jail) { P.jail--; if (!P.jail) { note('You are free again.'); add('happy', 18); if (!P.home.own) P.home = { k: kin('mother') || kin('father') ? 'parents' : 'street' }; } } else work(); people(); if (P.due.length) { const [id, d] = P.due.shift(); if (put(byId[id], d)) return; } if (P.m % 12 === 0 && age() > 0 && age() % 10 === 0 && age() >= 30) note(`You turned ${age()}.`); if (chance(age() < 3 ? .06 : age() < 18 ? .15 : .19)) { const e = draw(); if (e) put(e); }
