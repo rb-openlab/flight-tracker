@@ -256,7 +256,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
       if (t.mesh) { scene.remove(t.mesh); placed.delete(t.mesh); t.mesh.geometry.dispose(); scrap(t.mesh.material); t.nightKey?.users.delete(last); t.nightKey = null; }
       t.mesh = new THREE.Mesh(g, new THREE.ShaderMaterial({ uniforms: t.uniforms, vertexShader: groundVertex, fragmentShader: groundFragment })); t.mesh.visible = seen; sendLess(t.mesh);      // a tile that is built again takes the place of the old one at once
       t.mesh.matrixAutoUpdate = true; put(t.mesh, t.c); scene.add(t.mesh); lift(t, h[(N / 2) * (N + 1) + N / 2]); t.state = 2;
-    }).catch(err => { if (!t.mesh) t.state = 0; t.wait = performance.now() + 2000; console.warn(`Ground shape ${t.key}:`, err.message); }).finally(() => { running--; });
+    }).catch(err => { if (!t.mesh) t.state = 0; t.wait = performance.now() + 2000; console.warn(`Ground shape ${t.key}:`, err.message); }).finally(() => { running--; t.mending = false; });
   }
   /* Sun, weather, shadow and the rest are the same for every piece of ground, and a shader keeps what it was sent. So only the first piece in each pass sends them; the others send what is their own. Its own pictures come first in both lists, so they always sit in the same places */
   let passNo = 0, sentIn = -1; const twins = [], same = (u, id) => twins.some(t => t !== u && t[id] === u[id]), sendLess = m => { if (twins.length < 2) twins.push(m.material.uniforms); m.renderOrder = 1; m.onBeforeRender = (_, scene_, cam_, geo_, mat) => { if (!mat.uniforms) return; const P = renderer.properties.get(mat), l = P.uniformsList, first = sentIn !== passNo; if (!l) { sentIn = -1; return; } if (l !== P.allOf_ && l !== P.ownOf_) { const own = l.filter(u => !same(mat.uniforms, u.id)); P.ownOf_ = own; info.sent = [own.length, l.length]; P.allOf_ = [...own, ...l.filter(u => same(mat.uniforms, u.id))]; } P.uniformsList = first ? P.allOf_ : P.ownOf_; sentIn = passNo; }; };
@@ -265,7 +265,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const key = `${m.x}/${m.y}`; if (seas.has(key)) return; seas.set(key, m); if (seas.size > 400) seas.delete(seas.keys().next().value); let changed = false; for (let z = 13; z >= 7; z--) { const k = 14 - z, h = heights.get(`${z}/${m.x >> k}/${m.y >> k}`); if (!h?.data) continue; if (lay(h, z, m.x >> k, m.y >> k, m)) changed = true; if (m.sea && calm(h, z, m.x >> k, m.y >> k, m)) changed = true; } if (!changed) return;
     for (const t of tiles.values()) { if (t.state !== 2 || t.z < 11) continue; const k = t.z - 14; if (k >= 0 ? t.x >> k !== m.x || t.y >> k !== m.y : m.x >> -k !== t.x || m.y >> -k !== t.y) continue; t.stale = true; }
   }
-  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = []; let settled = false, nearby = false, underfoot = false, budget = 0;
+  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = [], WHOLE = [0, 0, 0, 0], lastTurn = new THREE.Quaternion(); let held = 0, again = false, settled = false, nearby = false, underfoot = false, budget = 0;
   /* every frame: free places go to the next pieces of land. During play only a few at a time, so that no frame is late */
   function fetchMore() { for (let left = nearby ? 3 : 10; left > 0 && running < 10 && wanted.length; left--) { const [, t, own] = wanted.shift(); load(t, own); } }
   function chooseTiles(everyWay) {
@@ -275,13 +275,14 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const visit = (z, x, y) => {
       const t = tileInfo(z, x, y); if (!visible(t)) return true; t.used = frame; const gap = eye.distanceTo(t.mid) - Math.min(t.r, t.width) * .7, close = Math.max(20, gap), split = z < FINE && budget < 460 && (t.width / close > detail || (z < 14 && t.fields.length && close < 24000));
       const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now())) || (own && needs(t))) wanted.push([z + (z > 5 ? close / 400000 : 0) + (z > 9 && close > 1200 ? 3 : 0) + (own ? 0 : 1.5), t, own]);      /* the land at your feet comes before the hills */
-      if (split) { budget++; const mark = shown.length, done = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const from = shown.length; done[k] = visit(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)) ? 1 : 0; if (!done[k]) shown.length = from; } if (done.every(Boolean)) return true; whole = false; if (t.state !== 2) { shown.length = mark; return false; } t.uniforms.gone.value.set(...done); shown.push(t); return true; }
+      if (split) { budget++; const mark = shown.length, done = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const from = shown.length; done[k] = visit(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)) ? 1 : 0; if (!done[k]) shown.length = from; } if (done.every(Boolean)) return true; whole = false; if (t.state !== 2) { shown.length = mark; return false; } t.cut = done; shown.push(t); return true; }
       else if (t.state !== 2) { if (t.state !== 3) miss(gap); return false; }
-      if (t.z <= 14 && !t.tex && !t.none) miss(gap); t.uniforms.gone.value.set(0, 0, 0, 0); shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
+      if (t.z <= 14 && !t.tex && !t.none) miss(gap); t.cut = WHOLE; shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
     };
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) visit(2, x, y);
-    for (const t of shown) if (t.stale && running < 10) { t.stale = false; build(t); }
-    tiles.forEach(t => { if (t.mesh) t.mesh.visible = false; }); shown.forEach(t => { t.mesh.visible = true; });
+    for (const t of shown) if (t.stale && !t.mending && (running < 10 || !t.mesh.visible)) { t.stale = false; t.mending = true; build(t); }
+    /* a piece with old heights, coming into view, would jump one frame later: the picture stays as it is until the new one is there */
+    if (held < 20 && shown.some(t => (t.stale || t.mending) && !t.mesh.visible)) { held++; again = true; } else { held = 0; again = false; tiles.forEach(t => { if (t.mesh) t.mesh.visible = false; }); shown.forEach(t => { t.mesh.visible = true; t.uniforms.gone.value.set(...t.cut); }); }
     wanted.sort((a, b) => a[0] - b[0]); fetchMore();
     if (tiles.size > 1000) [...tiles.values()].filter(t => t.z > 3 && t.state !== 1 && !t.asking && frame - t.used > 30).sort((a, b) => a.used - b.used).slice(0, 300).forEach(t => { if (tiles.has(t.key)) drop(t); });
     settled = whole; underfoot = feet; nearby = round_;                             // nearby: the land within 2.5 km is complete, whatever is still loading at the horizon
@@ -289,13 +290,13 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
 
   /* ── Streets and buildings, prepared by the worker ── */
   const cityMat = new THREE.ShaderMaterial({ uniforms: S, side: THREE.DoubleSide,
-    vertexShader: `attribute vec3 lay, tint, plan; attribute vec4 wall; varying vec3 n, up, view, colour, spot, pl; varying vec4 w; uniform vec3 cam; void main() { spot = position; pl = plan; n = lay; up = normalize(cam); colour = tint; w = wall; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`,
+    vertexShader: `attribute vec3 lay, tint, plan; attribute vec4 wall; varying vec3 n, up, view, colour, spot, pl; varying vec4 w_; uniform vec3 cam; void main() { spot = position; pl = plan; n = lay; up = normalize(cam); colour = tint; w_ = wall; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`,
     fragmentShader: LIGHT + PHOTO + /* glsl */`
       uniform vec4 landA, landB; uniform vec3 clayA, clayB;      // landA: share of brick, shutters, air conditioners, grime; landB.x: share of clay tiles
-      varying vec3 n, up, view, colour, spot, pl; varying vec4 w;                       // w: metres along the wall, metres up, seed, height of the building
+      varying vec3 n, up, view, colour, spot, pl; varying vec4 w_;                      // w: metres along the wall, metres up, seed, height of the building
       float box(vec2 p, vec2 a, vec2 b, float e) { vec2 q = smoothstep(a - e, a + e, p) * smoothstep(b + e, b - e, p); return q.x * q.y; }
       void main() {
-        if (scanOn > .5 && scanned(view).r > .5) discard;
+        if (scanOn > .5 && scanned(view).r > .5) discard; vec4 w = w_; if (w.x > -.5) w.x = clamp(w.x, .002, max(.003, pl.x - .002));     // a pixel on the very edge must not fall off its wall
         float m = length(view), s = dot(up, sun), day = smoothstep(-.10, .12, s); vec3 dir = toWorld * (view / m), c = colour, glowing = vec3(0.), nn = normalize(n); float seed = w.z, s2 = fract(seed * 57.31), s3 = fract(seed * 913.7), gloss = 0., px = max(.004, m * .0011), fine = 1. - smoothstep(90., 420., m), near_ = 1. - smoothstep(10., 45., m);
         if (w.x >= 0.) {
           /* pl: length of this wall, kind of building (0 house, 1 town block, 2 shed, 3 glass, 4 hall), 1 if there is a shop behind it. Bays and storeys are fitted to the wall, so no window is ever cut */
@@ -352,7 +353,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
           vec2 q = vec2(-w.x - 2., w.y); bool clay = s2 < landB.x; vec3 tile = clay ? mix(clayA, clayB, s3) : mix(vec3(.25, .26, .29), vec3(.33, .31, .30), s3), tint, shape; float skinNear = photo * (1. - smoothstep(120., 500., m)); c = tile * (.85 + .3 * noise(q * .7)); if (skinNear > .01) { laid(q, clay ? 9. : 10., 2.2, tint, shape); c = mix(c, tile * tint * 1.05, skinNear); vec3 east = normalize(cross(up, nn) + 1e-5); nn = normalize(nn + (east * shape.x + cross(nn, east) * shape.y) * skinNear * (1. - smoothstep(15., 90., m)) * .6); } c *= 1. - .25 * smoothstep(.12, .0, q.y); c = mix(c, vec3(.28, .30, .20), .25 * smoothstep(.55, .8, noise(q * 1.1 + seed * 20.)));
         } else if (w.x < -1.45) {                                      // the rail of a balcony: bars, a low wall, or glass
           float rail = floor(pl.z + .5), top_ = smoothstep(.93, .94, pl.y), foot_ = smoothstep(.07, .06, pl.y), post = smoothstep(.02, .012, abs(fract(pl.x / 1.4 + .5) - .5) * 1.4); if (rail < .5) { float bars = smoothstep(.016 + px, .010, abs(fract(pl.x / .12) - .5) * .12), solidR = max(max(top_, foot_), max(post, bars)); if (m < 70. && solidR < .5) discard; c = mix(vec3(.10, .105, .11), c * .8, step(70., m) * .6); } else if (rail < 1.5) { c *= .96 + .06 * noise(pl.xy * 6.); c *= 1. - landA.w * .25 * smoothstep(.4, .9, noise(vec2(pl.x * 4., pl.y))); c = mix(c, c * 1.12, top_); } else { c = mix(mix(c, vec3(.42, .50, .53), .75) * (.7 + .3 * day), vec3(.55, .56, .57), max(top_, post)); gloss = .4; }
-        } else if (w.x < -1.1) { c *= .92 + .16 * noise(spot.xy * 3.); if (w.x < -1.25) c = mix(c, vec3(.45, .26, .20), .7);     // ledges, gutters, boxes on the roof, chimneys
+        } else if (w.x < -1.1) { c *= .92 + .16 * noise(spot.xy * 3.); if (w.x < -1.25) c = mix(c, vec3(.45, .26, .20), .7); if (pl.z > 8.5) glowing += c * vec3(1.35, .98, .46) * (.55 + .45 * smoothstep(280., 0., w.y));     // the Eiffel Tower's golden light; ledges, gutters, boxes on the roof, chimneys
         } else { c = mix(c, vec3(.42, .41, .40), .62); 
           float skinNear = photo * (1. - smoothstep(120., 500., m)); if (skinNear > .01) { vec3 e = normalize(cross(vec3(0., 1., 0.), up)), tint, shape; vec2 q = vec2(dot(spot, e), dot(spot, cross(up, e))); laid(q, 7., 2.6, tint, shape); c = mix(c, c * tint, skinNear); } }
         if (w.x < 0.) c = mix(c * (1. - .3 * wetness), vec3(.86, .89, .94), min(1., snowy * 1.5) * smoothstep(.3, .75, dot(nn, up))); else c *= 1. - .14 * wetness;
@@ -511,7 +512,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const heaven = skyAt(v.ms), up = eye.clone().normalize(), [lat, lon] = latLon(eye), focus = v.focus ?? eye, [fLat, fLon] = latLon(focus); S.sun.value.copy(heaven.sun); S.moon.value.copy(heaven.moon); S.moonlit.value = heaven.moonlit; keepUp(now); S.time.value = now / 1000 % 3600; lookUp(now, fLat, fLon); findPanes(now);
     const alt = eye.length() - R, agl = Math.max(.1, alt - groundAt(lat, lon)); S.cam.value.copy(eye).divideScalar(R); S.high.value = alt / 1000; S.over.value = agl / 1000; weatherNow(now, up); leaves(v.ms, lat);
     camera.position.copy(eye).sub(origin); camera.quaternion.copy(v.quat); camera.fov = v.fov ?? 60; const far = Math.sqrt(Math.max(1, eye.lengthSq() - R * R)) + 420000, split = v.split ?? 45; camera.near = .1; camera.far = far; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); S.toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon).multiplyScalar(60.3).sub(S.cam.value).normalize();
-    if (now - lastChoice > 140 || eye.distanceTo(lastEye) > 400) { lastChoice = now; lastEye.copy(eye); chooseTiles(v.around ?? 500); chooseCities(fLat, fLon, agl); paint(fLat, fLon, agl); hangSigns(fLat, fLon, agl); layRunways(); } else fetchMore();
+    if (again || now - lastChoice < 140 && lastTurn.angleTo(v.quat) > .12) { lastTurn.copy(v.quat); chooseTiles(v.around ?? 500); } else if (now - lastChoice > 140 || eye.distanceTo(lastEye) > 400) { lastChoice = now; lastEye.copy(eye); lastTurn.copy(v.quat); chooseTiles(v.around ?? 500); chooseCities(fLat, fLon, agl); paint(fLat, fLon, agl); hangSigns(fLat, fLon, agl); layRunways(); } else fetchMore();
     moveClouds(now, up, lat, lon); fall(now, up, lat, lon, v.speed); { const b = beam_; S.beam.value = b ? b.power : 0; torch.intensity = b ? b.power * 260 : 0; if (b) { S.beamAt.value.copy(b.at).sub(eye); S.beamTo.value.copy(b.to); torch.position.copy(b.at).sub(origin); torch.target.position.copy(torch.position).add(b.to); torch.updateMatrixWorld(); torch.target.updateMatrixWorld(); } }
 
     const s = up.dot(heaven.sun), day = smooth(-.12, .10, s), moonUp = heaven.moonlit * smooth(0, .3, up.dot(heaven.moon)), key = s > -.06 ? heaven.sun : moonUp > .1 ? heaven.moon : up, clear = (1 - S.shade.value * .85) * Math.exp(-S.fog.value * .12), size = v.shadow ?? 150, tone = smooth(0, .3, s);

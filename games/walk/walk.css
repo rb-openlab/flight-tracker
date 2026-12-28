@@ -66,3 +66,5 @@ input.say, input.say:hover { min-width: 24px; padding-block: 6px; margin-block: 
 .birth .all { left: 24px; } @media (max-width: 760px), (max-height: 560px) { .birth .all { left: 8px; top: max(8px, env(safe-area-inset-top)); } }
 @media (max-width: 760px), (max-height: 560px) { #app:has(.baby:not([hidden])) .source { bottom: 72px; } }
 .nojump #tJump, .norun #tRun { display: none; }
+/* a phone held sideways: the choices of a sheet stand side by side, so that none is cut off */
+@media (max-height: 560px) and (min-width: 561px) { .sheet > div:not(.wide):not(.score) { width: min(720px, 100%); padding: 16px 24px; } .sheet .stack > .list { max-height: none; overflow: visible; display: grid; grid-template-columns: repeat(auto-fit, minmax(192px, 1fr)); } }

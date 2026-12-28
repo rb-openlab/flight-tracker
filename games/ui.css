@@ -31,3 +31,5 @@ a.quiet, a.all { display: inline-flex; align-items: center; justify-content: cen
 /* one thing at a time: a hint waits behind an open sheet */
 body:has(#sheet:not([hidden])) :is(#toast, #baby, #prompt) { visibility: hidden; } a { color: inherit; } @media (hover: hover) { .row:hover, .round:not([aria-pressed=true], [aria-expanded=true]):hover { background-color: var(--field); } .glass.round:not([aria-pressed=true], [aria-expanded=true]):hover { background: var(--glass); } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; } }
+/* A phone held sideways has its camera cutout at one side. The picture runs under it, the controls keep clear of it */
+:root { --left: env(safe-area-inset-left, 0px); --right: env(safe-area-inset-right, 0px); } @media (orientation: landscape) { #hud { left: calc(0px - var(--left)); width: 100vw; } .hangar, .maker, .play, .fly, .birth, #ui { left: var(--left) !important; right: var(--right) !important; } .sheet { padding-left: max(16px, var(--left)); padding-right: max(16px, var(--right)); } .atlas .seek { margin-left: var(--left); } .atlas > .tools { margin-right: var(--right); } }

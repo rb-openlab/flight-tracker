@@ -241,6 +241,8 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 @media (max-width: 359px) { .pill { padding: 0 12px; } .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
 @media (max-height: 640px) and (max-width: 1023px) { .hero { padding-top: 8px; } .tile { padding-block: 8px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; } }
+/* a phone held sideways has its camera cutout at one side: the panels keep clear of it */
+@media (orientation: landscape) and (max-height: 560px) { .app .ui { padding-left: max(16px, env(safe-area-inset-left)); padding-right: max(16px, env(safe-area-inset-right)); } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 <link rel="modulepreload" href="https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"><link rel="modulepreload" href="world.js">

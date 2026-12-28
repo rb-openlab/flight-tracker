@@ -1,6 +1,7 @@
 /* Worker: turns OpenStreetMap vector tiles into buildings, road markings, street lamps, places and a painted map of what the ground is made of. */
 import { R, rad, TILE_LAT, TILE_LON, ball, metres, facet, CELLS, PAD, seeded, PLAIN, ROAD, PATH, GRASS, SAND, WATER, WOOD } from './geo.js';
 import { raised, stem } from './raised.js';
+import { eiffel, isEiffel, FEET } from './eiffel.js';
 import { ShapeUtils, Vector2, Color } from 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js';
 import { VectorTile } from 'https://cdn.jsdelivr.net/npm/@mapbox/vector-tile@2.0.3/+esm';
 import Pbf from 'https://cdn.jsdelivr.net/npm/pbf@4.0.1/+esm';
@@ -69,8 +70,10 @@ function build({ x, y, data, wide, built, fields, bytes, style = PLAINSTYLE }) {
   const beside = Array.from({ length: 1024 }, () => []), rim = 18 / unit, cell = v => Math.min(31, Math.max(0, Math.floor(v / 128))); for (const w of ways) for (let j = cell(Math.min(w[1], w[3]) - rim), j1 = cell(Math.max(w[1], w[3]) + rim); j <= j1; j++) for (let i = cell(Math.min(w[0], w[2]) - rim), i1 = cell(Math.max(w[0], w[2]) + rim); i <= i1; i++) beside[j * 32 + i].push(w);
   const toStreet = (px, py, most) => { most /= unit; for (const [ax, ay, bx, by] of beside[cell(py) * 32 + cell(px)]) { if (Math.min(ax, bx) - most > px || Math.max(ax, bx) + most < px || Math.min(ay, by) - most > py || Math.max(ay, by) + most < py) continue; const ux = bx - ax, uy = by - ay, t = Math.min(1, Math.max(0, ((px - ax) * ux + (py - ay) * uy) / (ux * ux + uy * uy || 1))); if (Math.hypot(px - ax - ux * t, py - ay - uy * t) < most) return true; } return false; };
   const lift = L.building ? raised(L.building, unit) : null;
+  const iron = [];      /* the map's boxes for the Eiffel Tower: left out, and built as a lattice below */
   each('building', (f, i) => {
     if (f.type !== 3 || f.properties.hide_3d) return;
+    if (f.properties.colour === '#706550') { const [l, t, r, b] = f.bbox(); if (isEiffel(TILE_LAT(y + (t + b) / 2 / E, 14), TILE_LON(x + (l + r) / 2 / E, 14))) { iron.push([(l + r) / 2, (t + b) / 2]); return; } }
     const told_ = Math.max(2.6, f.properties.render_height ?? 6), how = lift.get(i), low_ = how === 'fill' ? 0 : f.properties.render_min_height ?? 0;
     const shapes = []; for (const r of f.loadGeometry().map(round).filter(r => r.length > 2)) { const s = Math.sign(ShapeUtils.area(r)); if (!shapes.length || s === shapes[0].sign) shapes.push({ sign: s, rings: [r] }); else shapes.at(-1).rings.push(r); }
     if (how === 'shaft' && shapes[0]) shapes.push({ sign: shapes[0].sign, rings: [stem(shapes[0].rings[0])], told: low_, low: 0 });
@@ -120,6 +123,10 @@ function build({ x, y, data, wide, built, fields, bytes, style = PLAINSTYLE }) {
       if (low < 2.4) { const ring = flat(R0); let l = 1e9, t = 1e9, rr = -1e9, bb = -1e9; for (let k = 0; k < ring.length; k += 2) { l = Math.min(l, ring[k]); rr = Math.max(rr, ring[k]); t = Math.min(t, ring[k + 1]); bb = Math.max(bb, ring[k + 1]); } solid.push({ ring, box: [l, t, rr, bb], base: low > 0 ? g + low : g - 8, top: g + top + rise * .5 - lip }); }
     }
   });
+
+  if (iron.length) { const cx = iron.reduce((n, q) => n + q[0], 0) / iron.length, cy = iron.reduce((n, q) => n + q[1], 0) / iron.length, g = high(cx, cy), q2 = Math.SQRT1_2 / unit, B = blocks[Math.min(3, cy >> 10) * 4 + Math.min(3, cx >> 10)], flatAt = (a, b) => [cx + (a - b) * q2, cy + (a + b) * q2], at3 = ([a, b, h]) => spot(...flatAt(a, b), g + h);
+    eiffel((P, shade, from) => { const q = P.map(at3), o = at3(from), e = q[1].map((v, k) => v - q[0][k]), d = q[3].map((v, k) => v - q[0][k]); let n = [e[1] * d[2] - e[2] * d[1], e[2] * d[0] - e[0] * d[2], e[0] * d[1] - e[1] * d[0]]; const l = Math.hypot(...n) || 1, s = n[0] * (q[0][0] + q[2][0] - 2 * o[0]) + n[1] * (q[0][1] + q[2][1] - 2 * o[1]) + n[2] * (q[0][2] + q[2][2] - 2 * o[2]) < 0 ? -1 : 1; n = n.map(v => v / l * s); const v = B.pos.length / 3; q.forEach((p, k) => { B.pos.push(...p); B.lay.push(...n); B.tint.push(.52 * shade, .41 * shade, .29 * shade); B.wall.push(-1.2, P[k][2], .5, 330); B.plan.push(0, 0, 9); }); B.index.push(v, v + 1, v + 2, v, v + 2, v + 3); });
+    for (const [a0, a1, b0, b1, h0, h1] of FEET) { const ring = [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].flatMap(p => flatAt(...p)), X = ring.filter((_, k) => k % 2 === 0), Y = ring.filter((_, k) => k % 2); solid.push({ ring, box: [Math.min(...X), Math.min(...Y), Math.max(...X), Math.max(...Y)], base: g + h0, top: g + h1 }); } }
 
   /* what the ground is made of, in the order it is painted */
   const paint = [], area = (f, kind, wood) => { paint.push({ kind, wood, rings: f.loadGeometry().map(flat) }); }, lines = [], roads = [], streets = [];
