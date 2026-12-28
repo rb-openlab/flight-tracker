@@ -19,11 +19,11 @@ nav span { max-width: 36ch; line-height: 24px; color: #e2e7ff; }
 @media (prefers-reduced-motion: reduce) { nav a:hover img, nav a:active img { transform: none; } }
 </style>
 </head>
-<body><header><h1 class="title">Games on the real Earth</h1><div><button id="saves">Your saves</button><a href="../">Live flight tracker</a></div></header><nav aria-label="Games">
+<body><header><h1 class="title">Games on the real Earth</h1><div><button id="saves">Sign in</button><a href="../">Live flight tracker</a></div></header><nav aria-label="Games">
 <a href="fly/" style="--up: 100%"><img src="shots/fly.webp" alt="" width="1080" height="1080"><b class="title">Fly the Earth</b><span>2,775 aircraft types and 8,193 airports, with real weather and real traffic.</span></a>
 <a href="life/" style="--at: 92%; --up: 60%"><picture><source media="(min-width: 1024px)" srcset="shots/life-tall.webp"><img src="shots/life.webp" alt="" width="1080" height="1080"></picture><b class="title">Live a life</b><span>Be born on a real street, take your first steps, and decide everything from there.</span></a>
 <a href="walk/" style="--at: 46%; --up: 100%"><img src="shots/walk.webp" alt="" width="1080" height="1080"><b class="title">Walk the Earth</b><span>Make your own person. Walk, drive, work and meet people on any street.</span></a>
 <a href="universe/" style="--at: 62%; --up: 78%"><img src="shots/universe.webp" alt="" width="1080" height="1080"><b class="title">Explore the universe</b><span>From the Moon to the farthest galaxies, without a loading screen.</span></a>
 </nav>
-<script type="module">import { save } from './save.js'; const b = document.getElementById('saves'); b.onclick = save.open; if (save.name) b.textContent = `Playing as ${save.name}`;</script></body>
+<script type="module">import { save } from './save.js'; const b = document.getElementById('saves'); b.onclick = save.open; const show = () => { b.textContent = save.name ? save.name : 'Sign in'; }; show(); addEventListener('saved', show);</script></body>
 </html>

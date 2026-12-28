@@ -236,6 +236,8 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
   .min-finder #finderOpen { display: grid; position: absolute; left: 24px; top: 24px; }
   .glass:is(button):hover { background: var(--sheet); }
 }
+/* with a flight open its number needs the room. The account is on the globe, one tap away */
+@media (max-width: 480px) { .app:not(.earth) #account { display: none; } }
 @media (max-width: 430px) { .bar { gap: 4px; } .more { gap: 4px; } .app:not(.earth) .pill:not(.mini) { padding: 0 12px; } }
 @media (max-width: 389px) { #chevron { display: none; } }
 @media (max-width: 359px) { .pill { padding: 0 12px; } .stats { grid-template-columns: auto auto auto; justify-content: space-between; } .stats > div + div { padding-left: 8px; } .tile { gap: 8px; } }
@@ -270,6 +272,9 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
         </button>
         <button class="glass round" id="share" aria-label="Share flight" title="Share flight">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14.500V4M8.500 7 12 3.500 15.500 7M8 10.500H6.500v9h11v-9H16"/></svg>
+        </button>
+        <button class="glass round" id="account" type="button" aria-haspopup="dialog" aria-label="Your account" title="Your account">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg>
         </button>
         <button class="glass round" id="gamesOpen" type="button" aria-haspopup="dialog" aria-label="Games" title="Games">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h8a5 5 0 0 1 4.900 4l.9 4.500a2.300 2.300 0 0 1-4 2L15.500 15h-7l-2.300 2.500a2.300 2.300 0 0 1-4-2l.9-4.500A5 5 0 0 1 8 7zM8.500 9.500v3M7 11h3M15.500 10v.01M17 12v.01"/></svg>
@@ -668,14 +673,21 @@ function around() {
   return { flights: sky.map(p => [Math.min(...spots.map(s => km(p, s))), p]).filter(x => x[0] < 250).sort((a, b) => a[0] - b[0]).map(([d, p]) => ({ ...p, far: d })) };
 }
 
-/* My trips stay in this browser */
-const trips = { get() { try { return JSON.parse(localStorage.getItem('trips') ?? '[]'); } catch { return []; } }, set(list) { try { localStorage.setItem('trips', JSON.stringify(list.slice(0, 12))); } catch { toast('This browser does not allow saving trips'); } } };
+/* My trips stay in this browser, and follow the account when somebody is signed in. The account is the same one as in the games. It loads on the side, so a change made before it is there waits for it */
+const account = import(BASE + 'games/save.js').then(m => m.save, e => { console.warn(e); return null; }), readTrips = () => { try { return JSON.parse(localStorage.getItem('trips') ?? '[]'); } catch { return []; } };
+const trips = { waiting: [], get() { return this.waiting.reduce((l, f) => f(l), readTrips()).slice(0, 12); }, async change(f) {
+  this.waiting.push(f); const save = await account, text = JSON.stringify(f(readTrips()).slice(0, 12)); this.waiting.splice(this.waiting.indexOf(f), 1);
+  try { if (save) save.write('trips', text); else localStorage.setItem('trips', text); if (localStorage.getItem('trips') !== text) throw 0; } catch { toast('This browser does not allow saving trips'); }
+} };
+let signedIn = null;
+account.then(save => { if (!save) return; const show = () => { signedIn = save.name; $('account').title = signedIn ? `Signed in as ${signedIn}` : 'Your account'; $('account').setAttribute('aria-label', $('account').title); if (tab === 'mine') list(); }; save.note(() => { const n = readTrips().length; return n ? count(n, 'saved flight') : ''; }); addEventListener('saved', show); show(); });
+$('account').addEventListener('click', async () => { const save = await account; if (save) save.open(); else toast('Your account did not load. Check your connection and reload the page.'); });
 const flightCode = text => { const m = text.toUpperCase().replace(/[\s-]/g, '').match(/^([A-Z]{3}|[A-Z][A-Z0-9]|[0-9][A-Z])0*(\d{1,4}[A-Z]?)$/); return m && (BY_IATA[m[1]] || AIRLINES[m[1]]) ? (AIRLINES[m[1]]?.iata ?? m[1]) + m[2] : null; };
 function tripFlight(t) {                              // by number first, then the same airline on the same route
   const icao = BY_IATA[t.flight.slice(0, 2)], exact = sky.find(p => p.callsign === icao + t.flight.slice(2)); if (exact) return exact;
   const same = t.from && t.to ? sky.filter(p => p.callsign.startsWith(icao) && p.leg?.from.code === t.from && p.leg?.to.code === t.to) : []; return same.length === 1 ? same[0] : null;
 }
-function saveTrip(t) { trips.set([t, ...trips.get().filter(x => x.flight !== t.flight || x.date !== t.date)]); }
+function saveTrip(t) { trips.change(l => [t, ...l.filter(x => x.flight !== t.flight || x.date !== t.date)]); }
 /* IATA boarding pass barcode, first leg: name 2-21, PNR 23-29, from 30-32, to 33-35, airline 36-38, flight 39-43, day of year 44-46, seat 48-51 */
 function readPass(text) {
   if (!/^M\d/.test(text) || text.length < 58) return null;
@@ -724,8 +736,8 @@ function flightRow(p, note) {
 function tripRow(t) {
   const p = tripFlight(t), li = p ? flightRow(p, 'In the air') : document.createElement('li'), day = t.date ? new Date(t.date + 'T12:00').toLocaleDateString([], { day: 'numeric', month: 'short' }) : '';
   if (!p) { const b = document.createElement('button'), left = document.createElement('span'), name = document.createElement('b'), way = document.createElement('small'), info = document.createElement('span'); name.textContent = t.flight; info.textContent = 'Not in the air'; info.className = 'label'; left.append(name, way); b.type = 'button'; b.append(left, info); b.addEventListener('click', () => { $('note').textContent = `${t.flight} is not in the air right now. It will open by itself here once it is flying.`; }); li.append(b); }
-  li.querySelector('small').textContent = [t.from && `${t.from} to ${t.to}`, day, t.seat && `Seat ${t.seat}`, t.ref && `PNR ${t.ref}`].filter(Boolean).join(' · ') || 'Saved on this device';
-  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', `Remove ${t.flight}`); x.textContent = '×'; x.addEventListener('click', () => { trips.set(trips.get().filter(y => y.flight !== t.flight || y.date !== t.date)); list(); });
+  li.querySelector('small').textContent = [t.from && `${t.from} to ${t.to}`, day, t.seat && `Seat ${t.seat}`, t.ref && `PNR ${t.ref}`].filter(Boolean).join(' · ') || 'Saved';
+  const x = document.createElement('button'); x.type = 'button'; x.setAttribute('aria-label', `Remove ${t.flight}`); x.textContent = '×'; x.addEventListener('click', () => { trips.change(l => l.filter(y => y.flight !== t.flight || y.date !== t.date)); list(); });
   li.className = 'trip-row'; li.append(x); return li;
 }
 function list() {
@@ -738,7 +750,7 @@ function list() {
   }
   if (sky.length && tab === 'near') { const r = around(); found = r.flights; note = r.none ? `No airport found for “${$('nearby').value.trim()}”.` : !$('nearby').value.trim() && !here ? 'See what is flying within 250 km of any city.' : found.length ? `${count(found.length)} within 250 km, nearest first` : 'Nothing within 250 km right now.'; }
   const up = found.filter(p => p.aloft); if (up.length && up.length < found.length) { note = note.replace(count(found.length).split(' ')[0], up.length.toLocaleString('en-US')); found = up; }
-  if (sky.length && tab === 'mine') { const saved = trips.get(); rows = saved.map(tripRow); note = saved.length ? 'Saved on this device only.' : 'Your boarding pass is read on this device and never uploaded. A PNR on its own cannot be looked up: airlines only show bookings on their own sites.'; }
+  if (sky.length && tab === 'mine') { const saved = trips.get(); rows = saved.map(tripRow); note = saved.length ? (signedIn ? `Saved in your account, ${signedIn}. A PNR stays on this device.` : 'Saved on this device only. Sign in to have them everywhere.') : 'Your boarding pass is read on this device and the picture is never uploaded. A PNR on its own cannot be looked up: airlines only show bookings on their own sites.'; }
   const asking = { flight: ['query'], route: ['from', 'to'], near: ['nearby'], mine: [] }[tab].some(id => $(id).value.trim()) || (tab === 'near' && here);
   lit = asking && found.length ? new Set(found.map(p => p.callsign)) : null;
   $('note').textContent = note;

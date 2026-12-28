@@ -41,7 +41,7 @@ The place is always real. Streets, buildings, weather, light, time zones, airpor
 - Static files on GitHub Pages, no build step; a small worker relays live flight data.
 - Web only. Must stay open to everybody, free, without sign-in.
 - Buttery smooth: 60 frames a second is a requirement, so the interface may not cost the graphics card much.
-- Everything the player does is kept in the browser's own storage. No server knows about it.
+- Everything is kept in the browser's own storage. With an account (a name and a password, no email) it is also saved online, where only that account can open it. The password, booking references (PNR) and a player's own map key never leave the browser.
 - Games are extensions. They open on their own pages and must never interfere with the tracker.
 - Under 18, a life has no romance beyond a crush told in words, no violence to or by the child, no driving, drinking or gambling.
 

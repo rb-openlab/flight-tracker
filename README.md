@@ -10,7 +10,8 @@ Explore the Earth in 3D with every aircraft that can be heard right now: airline
 
 - **Explore the Earth.** Drag to turn it, scroll or pinch to zoom from space down to streets and 3D buildings, right-drag or twist to rotate and tilt. Click a plane to follow it, or an airport to see what is flying around it.
 - **Find a flight** by number, airline, aircraft registration, route (city, airport or country) or place ("what is flying near Paris"). Matches light up on the globe.
-- **Follow your own trip** by scanning a boarding pass. The barcode is read on your device and saved only there.
+- **Follow your own trip** by scanning a boarding pass. The barcode is read on your device. Sign in, and the flight follows you to your other devices; the booking reference (PNR) never leaves the one you scanned it on.
+- **One account** with a name and a password for the tracker and every game. Without it, everything is saved in your browser only.
 - **Watch the takeoff and landing** on the real runway that best fits the route. These are simulated with typical speeds.
 - **See when something is unusual**: emergency codes, a likely diversion, holding, a landing somewhere else, or lost signal.
 
