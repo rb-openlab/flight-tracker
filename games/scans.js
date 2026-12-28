@@ -81,6 +81,8 @@ export function createScans(E, { small = false, onLand = () => {} } = {}) {
       ray.origin.set(x, y, 900).applyMatrix4(m.inv); tip.set(x, y, -900).applyMatrix4(m.inv); ray.direction.copy(tip).sub(ray.origin).normalize(); let low = null; for (const k of m.bvh.raycast(ray, THREE.DoubleSide)) { if (k.face.normal.dot(ray.direction) > -.3) continue; const z = tip.copy(k.point).applyMatrix4(m.m).z; if (low === null || (roof ? z > low : z < low)) low = z; } if (low !== null && (m.err < err * .99 || best === null || (roof ? low > best : low < best))) { best = low; err = m.err; } }
     return best === null ? null : { z: best + bend(x, y), err };
   }
+  /* is something of the model over this spot, above head height? */
+  const over = (lat, lon) => { if (!now?.ready) return false; const [x, y] = flat(lat, lon), hit = down(x, y, true); return !!hit && hit.z + (now.lift ?? 0) > E.groundAt(lat, lon) + 2.2; };
   const W = HALF * 2 + 1, key = (i, j) => i * 100003 + j;
   function* measure(ci, cj, px, x0, y0) {                      // ci, cj: the middle cell. px: footprints, so roofs are never taken for ground
     const h = now, k = SIZE / SPAN, free = (x, y) => { const a = Math.round((x - x0) * k + SIZE / 2), b = Math.round((y - y0) * k + SIZE / 2); return a >= 0 && b >= 0 && a < SIZE && b < SIZE && px[(b * SIZE + a) * 4 + 1] < 128; }, spot = (x, y) => { const lat = h.lat + y / h.f.M / rad; return [lat, h.lon + x / (h.f.N * Math.cos(h.lat * rad)) / rad]; };
@@ -134,7 +136,7 @@ export function createScans(E, { small = false, onLand = () => {} } = {}) {
   }
   /* the sources ask to be named; Google's change with the view */
   const credit = () => { if (!now) return ''; const live = now.sets.flatMap(s => s.getAttributions?.() ?? []).filter(a => a.type === 'string').map(a => a.value); return [now.credit.split(', 2')[0].split(', Maq')[0].split(', photo')[0].split(', Min')[0], now.own === 'google' || now.own === 'cesium' ? 'Google' : '', ...live].filter(Boolean).join(', '); };
-  const api = { key: '', on: true, async go(lat, lon) { if (!api.on) { stop(); return false; } try { return await start(lat, lon, api.key); } catch (e) { console.warn('Scans', e.message); stop(); return false; } }, stop, update, credit, get kind() { return now?.kind ?? null; }, get ready() { return !!now?.ready; }, get error() { return now?.error; }, get info() { return now; },
+  const api = { key: '', on: true, async go(lat, lon) { if (!api.on) { stop(); return false; } try { return await start(lat, lon, api.key); } catch (e) { console.warn('Scans', e.message); stop(); return false; } }, stop, update, credit, over, get kind() { return now?.kind ?? null; }, get ready() { return !!now?.ready; }, get error() { return now?.error; }, get info() { return now; },
     /* everything asked for has come in */ get busy() { return !!now && (!now.ready || now.sets.some(s => s.stats.downloading + s.stats.parsing > 0)); } };
   return api;
 }

@@ -34,6 +34,8 @@ body { background: #03040a; } #app { --glass: rgba(16,20,40,.62); } .lens { back
   .card { left: 8px; top: 8px; width: 304px; padding: 8px 16px 16px; gap: 8px; max-height: calc(100dvh - 88px); overflow-y: auto; } .small .card { max-width: 264px; padding-bottom: 8px; } .card header { margin-right: -8px; } .card header > div { padding-top: 0; } .card h1 { font-size: var(--t-body); line-height: 24px; } .card h1 + .label { margin-top: 0; }
   .tools { right: 8px; top: 8px; } .side { right: 8px; top: 64px; max-height: calc(100dvh - 72px); } .side:not([hidden]) ~ .time { visibility: hidden; } .time { bottom: 8px; } .scale { display: none; } .touch { left: 8px; bottom: 8px; width: 112px; height: 112px; border-radius: 56px; } .touch i { left: 32px; top: 32px; } .coarse:not(.small) .touch { visibility: hidden; } .hint { bottom: 80px; } .show { right: 8px; bottom: 8px; } .time > div { min-width: 176px; }
 }
+@media (max-width: 760px) { .gifts { display: flex; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 0 16px; } .gift { flex: none; width: 152px; } }
+@media (pointer: coarse) { .name::after { content: ""; position: absolute; inset: -8px; } }
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"}}</script>
 </head>
@@ -56,7 +58,7 @@ body { background: #03040a; } #app { --glass: rgba(16,20,40,.62); } .lens { back
       <button class="quiet full" id="pUndo">Put everything back</button></div></aside>
     <aside class="side glass lens" id="show" aria-label="What to show" hidden><p class="title">Show</p><div class="scroll">
       <div class="group"><span class="label">Names</span><div class="seg" id="sNames" role="group"><button data-v="1">Show</button><button data-v="0">Hide</button></div></div><div class="group"><span class="label">Paths of the planets</span><div class="seg" id="sPaths" role="group"><button data-v="1">Show</button><button data-v="0">Hide</button></div></div><div class="group"><span class="label">Small rocks</span><div class="seg" id="sBelt" role="group"><button data-v="1">Show</button><button data-v="0">Hide</button></div></div>
-      <div class="rowb"><button class="quiet" id="sBare">Hide all panels</button><button class="quiet" id="sKeys">Keys</button><button class="quiet" id="sAbout">What is real</button></div></div></aside>
+      <div class="rowb"><button class="quiet" id="sBare">Hide all panels</button><button class="quiet" id="sKeys">Keys</button><button class="quiet" id="sAbout">What is real</button><a class="quiet" href="../">All games</a></div></div></aside>
     <div class="scale glass lens" id="scale"><b id="scA"></b><span class="label" id="scB"></span></div>
     <div class="time glass lens" role="group" aria-label="Time"><button class="round" id="tSlow" aria-label="Slower, then backwards"><svg viewBox="0 0 24 24"><path d="M11 6l-7 6 7 6zM20 6l-7 6 7 6z"/></svg></button><button class="round" id="tStop" aria-label="Stop time"><svg viewBox="0 0 24 24"><path id="tIcon" d="M9 5v14M15 5v14"/></svg></button><div><b id="tDate"></b><span class="label" id="tRate"></span></div><button class="round" id="tFast" aria-label="Faster"><svg viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg></button><button class="quiet" id="tNow">Now</button></div>
     <div class="touch glass lens" id="stick" aria-label="Fly"><i></i></div>

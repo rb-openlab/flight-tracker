@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<html lang="en" data-game="life">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080d24">
+<title>Live a life</title>
+<meta name="description" content="One whole life on the real Earth, from the first day. See the street from your pram, learn to walk on it, and grow up.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23080d24'/%3E%3Cg fill='none' stroke='%235ff0ff' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 11h15a7.500 7.500 0 01-15 0zM11.500 11V3.500A7.500 7.500 0 0119 11M19 11l2-3'/%3E%3Ccircle cx='8' cy='20.500' r='1'/%3E%3Ccircle cx='15' cy='20.500' r='1'/%3E%3C/g%3E%3C/svg%3E">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../ui.css">
+<link rel="stylesheet" href="../walk/walk.css">
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+</head>
+<body>
+<main id="app">
+  <canvas class="world" id="world" tabindex="0" aria-label="3D view of the street"></canvas>
+  <div class="wait" id="wait"><p class="title">Live a life</p><progress aria-label="Loading"></progress><p id="waitText">Finding your street</p><div id="slow" hidden><p>This is taking longer than usual.</p><button class="quiet" onclick="location.reload()">Load again</button></div></div>
+</main>
+<script>/* a plain script, so that it works even when the game itself cannot be downloaded */
+{ let since = Date.now(); setInterval(() => { const on = document.getElementById('app').classList.contains('on'); if (on) since = Date.now(); document.getElementById('slow').hidden = on || Date.now() - since < 20000; }, 1000); }</script>
+<script type="module" src="../walk/walk.js"></script>
+</body>
+</html>

@@ -2,9 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#080d24">
-<title>Earth games</title><meta name="description" content="A flight simulator and a life simulator on the real Earth at full size.">
+<title>Games on the real Earth</title><meta name="description" content="Fly any aircraft, live a life from birth, walk any street or leave for the stars, on the real Earth at full size.">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet"><link rel="stylesheet" href="ui.css">
-<style>body { overflow: auto; color: var(--ink); background: radial-gradient(120% 90% at 70% 110%, #2b4f8f, #10204a 45%, #080d24); display: grid; align-content: center; justify-content: center; min-height: 100%; padding: 32px 16px; gap: 24px; } nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; width: min(800px, 100vw - 32px); } nav a { padding: 32px; text-decoration: none; display: grid; gap: 8px; min-height: 184px; align-content: end; }</style>
+<style>
+/* four windows onto the same Earth: every picture was taken inside the game it opens */
+body { overflow: auto; color: var(--ink); min-height: 100%; height: auto; display: grid; grid-template-rows: auto 1fr; min-height: 100dvh; }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 24px; padding: 16px 24px; } header a { display: flex; align-items: center; min-height: 48px; color: var(--ink-2); } header a:hover { color: var(--ink); }
+nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; padding: 0 8px 8px; }
+nav a { position: relative; overflow: hidden; border-radius: 24px; min-height: 480px; display: grid; align-content: end; gap: 8px; padding: 32px 24px; text-decoration: none; isolation: isolate; outline-offset: -6px; }
+picture { display: contents; } nav img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: var(--at, 50%) 50%; transition: transform .9s cubic-bezier(.16, 1, .3, 1); }
+nav a::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(to top, rgba(5, 8, 28, .92), rgba(5, 8, 28, .72) 144px, rgba(5, 8, 28, 0) 320px); }
+nav span { max-width: 36ch; line-height: 24px; color: #e2e7ff; }
+@media (hover: hover) { nav a:hover img { transform: scale(1.05); } } nav a:active img { transform: scale(1.02); }
+@media (max-width: 1023px) { nav { grid-template-columns: repeat(2, minmax(0, 1fr)); } nav a { min-height: 360px; } }
+@media (max-width: 560px) { header { padding: 16px; gap: 0; } nav { grid-template-columns: minmax(0, 1fr); } nav a { min-height: 272px; padding: 16px; gap: 0; } nav a::after { background: linear-gradient(to top, rgba(5, 8, 28, .92), rgba(5, 8, 28, .7) 88px, rgba(5, 8, 28, 0) 184px); } nav img { object-position: 50% var(--up, 50%); } }
+@media (prefers-reduced-motion: reduce) { nav a:hover img, nav a:active img { transform: none; } }
+</style>
 </head>
-<body><h1 class="title">The whole Earth, at full size</h1><nav><a class="glass" href="fly/"><b class="title">Fly the Earth</b><span class="label">2,775 aircraft types and 8,193 airports, with real weather and real traffic.</span></a><a class="glass" href="walk/"><b class="title">Walk the Earth</b><span class="label">Make your own person. Walk, work, eat and travel on any street.</span></a></nav></body>
+<body><header><h1 class="title">Games on the real Earth</h1><a href="../">Live flight tracker</a></header><nav aria-label="Games">
+<a href="fly/" style="--up: 100%"><img src="shots/fly.webp" alt="" width="1080" height="1080"><b class="title">Fly the Earth</b><span>2,775 aircraft types and 8,193 airports, with real weather and real traffic.</span></a>
+<a href="life/" style="--at: 92%; --up: 60%"><picture><source media="(min-width: 1024px)" srcset="shots/life-tall.webp"><img src="shots/life.webp" alt="" width="1080" height="1080"></picture><b class="title">Live a life</b><span>Be born on a real street, take your first steps, and decide everything from there.</span></a>
+<a href="walk/" style="--at: 46%; --up: 100%"><img src="shots/walk.webp" alt="" width="1080" height="1080"><b class="title">Walk the Earth</b><span>Make your own person. Walk, drive, work and meet people on any street.</span></a>
+<a href="universe/" style="--at: 62%; --up: 78%"><img src="shots/universe.webp" alt="" width="1080" height="1080"><b class="title">Explore the universe</b><span>From the Moon to the farthest galaxies, without a loading screen.</span></a>
+</nav></body>
 </html>

@@ -59,7 +59,9 @@ export async function find(text, near) {
   return list.slice(0, 10);
 }
 /* the address at a point, from Photon, or from Nominatim when Photon does not answer */
-export async function reverse(lat, lon) {
+const short = o => { if (o?.city) o.city = o.city.replace(/\s+(Municipal(ity)?( Corporation)?|City Corporation|Metropolitan (Municipality|Corporation))$/i, '').replace(/^(City|Municipality) of (?=.)/i, ''); return o; };
+export async function reverse(lat, lon) { return short(await found(lat, lon)); }
+async function found(lat, lon) {
   try { const o = (await ask(`https://photon.komoot.io/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&lang=en`, 6000)).features?.[0]?.properties; return o ? { ...o, street: o.street ?? (o.type === 'street' ? o.name : undefined) } : null; }
   catch { const job = turn.then(() => ask(`https://nominatim.openstreetmap.org/reverse?lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&format=jsonv2&zoom=18&addressdetails=1&accept-language=en`, 9000)); turn = job.catch(() => {}).then(() => wait(1100)); const f = await job, a = f.address; if (!a) return null; return { name: f.name || undefined, housenumber: a.house_number, street: a.road ?? a.pedestrian ?? a.footway ?? a.square, district: a.suburb ?? a.quarter, city: a.city ?? a.town ?? a.village ?? a.municipality, county: a.county, state: a.state, country: a.country, countrycode: a.country_code?.toUpperCase() }; }
 }
