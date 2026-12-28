@@ -37,6 +37,9 @@ export function relAt(id, t, out) {
 export const periodOf = id => { const k = PLANETS[id]; if (k) return 360 / (k[9] / 36525); if (id === 'moon') return 27.321661; const m = MOONS[id] ?? SMALL[id]; return m ? 360 / m[6] : 0; };
 /* the axes of a body: columns x (zero meridian), y (north), z. Moons without their own numbers keep one face to their parent, as nearly all of them really do */
 const up = V(), node = V(), third = V(), north = V(0, 1, 0), turned = V();
+/* the Earth's axis draws a slow circle, once in 26,000 years: how far the spring point has moved since 2000, in degrees */
+export const wobble = t => { const T = t / 36525; return 1.396971 * T + .000309 * T * Math.max(-60, Math.min(60, T)); };
+const lean = new THREE.Matrix4(), EARTH_SPIN = [190.46062, 360.98564737];      /* measured from the spring point of the date */
 export function axesOf(id, b, t, rel, out, spun) {
   const f = BODIES[id] ?? b;
   if (id === 'moon' && !b.loose) {   /* Cassini's laws: its axis leans 1.54 degrees, always opposite to its orbit. Together with the uneven orbit this gives the slow nodding seen from the Earth */
@@ -44,7 +47,7 @@ export function axesOf(id, b, t, rel, out, spun) {
   }
   if (!f.spin) { if (f.pole) fromSky(f.pole[0] * D, f.pole[1] * D, up); else if (rel && b.orbitN) up.copy(b.orbitN); else up.copy(north); node.copy(rel ?? north).negate(); if (node.lengthSq() < 1e-9) node.set(1, 0, 0); node.addScaledVector(up, -node.dot(up)).normalize(); third.crossVectors(node, up); return out.makeBasis(node, up, third); }
   const [ra, dec] = f.pole ?? [270, 66.56]; fromSky(ra * D, dec * D, up); fromSky((ra + 90) * D, 0, node); third.crossVectors(node, up);   /* node = where its equator rises through ours; east of it lies minus third */
-  const w = spun ?? ((f.spin[0] + f.spin[1] * t) % 360) * D; turned.copy(node).multiplyScalar(Math.cos(w)).addScaledVector(third, -Math.sin(w)); third.crossVectors(turned, up); return out.makeBasis(turned, up, third);
+  const s = id === 'earth' ? EARTH_SPIN : f.spin, w = spun ?? ((s[0] + s[1] * t) % 360) * D; turned.copy(node).multiplyScalar(Math.cos(w)).addScaledVector(third, -Math.sin(w)); third.crossVectors(turned, up); out.makeBasis(turned, up, third); return id === 'earth' ? out.premultiply(lean.makeRotationY(-wobble(t) * D)) : out;
 }
 /* latitude and longitude in degrees to a direction in a body's own axes, and back */
 export const dirOf = (lat, lon, out = V()) => out.set(Math.cos(lat * D) * Math.cos(lon * D), Math.sin(lat * D), -Math.cos(lat * D) * Math.sin(lon * D));
