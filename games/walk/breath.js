@@ -1,0 +1,20 @@
+/* Breath that shows in cold air: small clouds that leave the mouth, slow down, grow and thin out, and go with the wind */
+export function createBreath(E) {
+  const { THREE } = E, N = 110, c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); for (let i = 0; i < 26; i++) { const a = i * 2.4, r = 3 + (i % 7) * 2.1, x = 32 + Math.cos(a) * r, y = 32 + Math.sin(a) * r, s = 9 + (i * 5) % 8, q = g.createRadialGradient(x, y, 0, x, y, s); q.addColorStop(0, 'rgba(255,255,255,.17)'); q.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = q; g.fillRect(0, 0, 64, 64); }
+  const geo = new THREE.InstancedBufferGeometry(), at = new THREE.InstancedBufferAttribute(new Float32Array(N * 4), 4), life = new THREE.InstancedBufferAttribute(new Float32Array(N * 2), 2), quad = new THREE.PlaneGeometry(1, 1); geo.index = quad.index; geo.setAttribute('position', quad.attributes.position); geo.setAttribute('uv', quad.attributes.uv); geo.setAttribute('at', at); geo.setAttribute('life', life); geo.instanceCount = 0;
+  const light = { value: new THREE.Color() }, mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.SrcAlphaFactor, blendDst: THREE.OneMinusSrcAlphaFactor, blendSrcAlpha: THREE.ZeroFactor, blendDstAlpha: THREE.OneFactor, uniforms: { map: { value: new THREE.CanvasTexture(c) }, light }, vertexShader: 'attribute vec4 at; attribute vec2 life; varying vec2 u; varying float a; void main() { u = uv; a = life.x; vec4 v = viewMatrix * vec4(at.xyz, 1.); float s = sin(life.y), k = cos(life.y); v.xy += mat2(k, s, -s, k) * position.xy * at.w; gl_Position = projectionMatrix * v; }', fragmentShader: 'uniform sampler2D map; uniform vec3 light; varying vec2 u; varying float a; void main() { gl_FragColor = vec4(light, texture2D(map, u).a * a); }' });
+  const mesh = new THREE.Mesh(geo, mat); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.userData.live = true; E.scene.add(mesh);
+  const puffs = [], mouth = new THREE.Vector3(), ahead = new THREE.Vector3(), up = new THREE.Vector3(), turn = new THREE.Quaternion(), clock = new WeakMap();
+  /* people: [body, effort 0 to 1] of those near enough to see it */
+  return { count: () => puffs.length, tick(dt, temp, people) {
+    const cold = Math.min(1, Math.max(0, (8 - temp) / 10)); up.copy(E.eye).normalize();
+    if (cold > 0) for (const [b, effort] of people) {
+      let q = clock.get(b); if (!q) clock.set(b, q = { t: Math.random() * 4 }); q.t += dt; const every = 3.9 - 2.4 * effort, out = every * .36; if (q.t > every) { q.t = 0; q.next = 0; } if (q.t > out || q.t < (q.next ?? 0) || puffs.length >= N) continue; q.next = q.t + .075;
+      const head = b.bone('Head'); if (!head) continue; b.root.updateWorldMatrix(true, false); head.updateWorldMatrix(true, false); head.getWorldPosition(mouth); ahead.set(0, 0, 1).applyQuaternion(b.root.getWorldQuaternion(turn)); mouth.addScaledVector(ahead, .13).addScaledVector(up, .035 * b.height / 1.75);
+      puffs.push({ p: mouth.clone().add(E.origin), v: ahead.clone().multiplyScalar(.55 + .7 * effort).addScaledVector(up, -.12), t: 0, all: (1 + Math.random() * .6) * (.6 + .6 * cold), a: (.42 + .25 * effort) * (.4 + .6 * cold), turn: Math.random() * 6.3 });
+    }
+    const w = E.uniforms.wind.value; for (let i = puffs.length; i--;) { const o = puffs[i]; o.t += dt; if (o.t > o.all) { puffs.splice(i, 1); continue; } o.v.multiplyScalar(Math.exp(-dt * 2.6)); o.p.addScaledVector(o.v, dt).addScaledVector(up, dt * .10); o.p.x += w.x * w.w * dt * .3; o.p.y += w.y * w.w * dt * .3; o.p.z += w.z * w.w * dt * .3; }
+    puffs.forEach((o, i) => { const k = o.t / o.all; at.setXYZW(i, o.p.x - E.origin.x, o.p.y - E.origin.y, o.p.z - E.origin.z, .05 + .30 * Math.sqrt(k)); life.setXY(i, o.a * Math.min(1, o.t * 14) * (1 - k) ** 1.3, o.turn + k * .5); });
+    geo.instanceCount = puffs.length; mesh.visible = puffs.length > 0; if (!puffs.length) return; at.needsUpdate = life.needsUpdate = true; const s = up.dot(E.uniforms.sun.value), day = Math.min(1, Math.max(0, (s + .1) / .3)), l = .07 + .93 * day; light.value.setRGB(l, l * 1.02, l * 1.06);
+  } };
+}
