@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { landAt, styleOf } from './lands.js';
 import { createFinish } from './finish.js';
-import { R, rad, clamp, smooth, TILE_LON, TILE_LAT, tileX, tileY, ball, metres, sample, level, facet, CELLS, FINE, PLAIN, WATER, seeded } from './geo.js';
+import { R, rad, clamp, smooth, TILE_LON, TILE_LAT, tileX, tileY, ball, metres, sample, level, facet, CELLS, FINE, PAD, despike, PLAIN, WATER, seeded } from './geo.js';
 export { seeded };
 export { R, rad, clamp, smooth };
 export const V = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
@@ -29,6 +29,11 @@ export function momentFor(kind, lat, lon, now = Date.now()) {
 }
 
 /* ───────── Shared light. Lengths inside the shaders are kilometres for air, metres for detail ───────── */
+/* gusts: waves along and across the wind, in turns per metre */
+const GUSTS = [[.050, .021], [.11, -.06], [.23, .17]], WAVES = [[1, .05], [.71, -.42], [.53, .50], [.37, -.85], [.26, .25], [.17, -.20]];
+/* for vertex shaders. blow(place in the scene): wind speed there, m/s */
+export const WIND = `uniform vec4 wind; uniform vec3 gust; float blow(vec3 at) { float a = dot(at, wind.xyz), b = dot(at, cross(normalize(cam), wind.xyz)); return wind.w * max(.15, 1. + .34 * sin(a * .050 + b * .021 + gust.x) + .24 * sin(a * .11 - b * .06 + gust.y) + .16 * sin(a * .23 + b * .17 + gust.z)); }
+`;
 export const LIGHT = /* glsl */`
   #include <packing>
   uniform vec3 sun, moon, cam; uniform float moonlit, high, murk, shade, time; uniform sampler2D shadowMap, scanMap; uniform mat4 shadowMat, scanMat; uniform float scanOn; uniform mat3 toWorld; uniform float probing, wetness, snowy, fog, over, flash, beam, raining; uniform vec3 beamAt, beamTo;      // over: km above the ground; fog: how much light one km of it takes. scanOn: 1 a photographed city brings its houses, 2 it brings everything
@@ -40,31 +45,42 @@ export const LIGHT = /* glsl */`
   }
   float towardSun(vec3 up, vec3 dir) { vec3 a = normalize(dir - up * dot(dir, up) + 1e-5), b = normalize(sun - up * dot(sun, up) + 1e-5); return .22 + .78 * pow(dot(a, b) * .5 + .5, 2.); }
   float moonOn(vec3 n) { return moonlit * smoothstep(-.02, .35, dot(n, moon)); }
-  vec3 air(vec3 c, vec3 up, vec3 dir, float km) { float h = max(high, .02), o = max(over, .002), tau = km * 8. * (1. - exp(-h / 8.)) / h / 78. * murk + km * fog * .3 * (1. - exp(-o / .3)) / o; c *= 1. + flash * 5.; return mix(c, horizonLight(dot(up, sun), towardSun(normalize(cam), dir)) * (1. + flash * 2.), 1. - exp(-tau)); }
+  vec3 air(vec3 c, vec3 up, vec3 dir, float km) { float h = max(high, .02), o = max(over, .002), tau = km * 8. * (1. - exp(-h / 8.)) / h / 78. * murk + km * fog * .3 * (1. - exp(-o / .3)) / o; float dark_ = 1. - smoothstep(-.12, .10, dot(up, sun)); c *= 1. + flash * mix(.35, 5., dark_); return mix(c, horizonLight(dot(up, sun), towardSun(normalize(cam), dir)) * (1. + flash * mix(.2, 2., dark_)), 1. - exp(-tau)); }
   /* headlamps: at and n in world axes, at measured from the eye. A dipped beam: bright and wide below, dark above */
   vec3 beams(vec3 at, vec3 n) { if (beam <= 0.) return vec3(0.); vec3 d = at - beamAt; float l = length(d); d /= l; vec3 up = normalize(cam), side = normalize(cross(beamTo, up)); float ahead = dot(d, beamTo), x = dot(d, side) / max(ahead, .01), y = dot(d, up) / max(ahead, .01); if (ahead <= 0.) return vec3(0.); float cone = exp(-x * x * 5.5) * smoothstep(.035, -.02, y) * smoothstep(-.75, -.12, y) + .05 * exp(-x * x * 3.); return vec3(1., .93, .80) * beam * cone * (.35 + .65 * abs(dot(n, d))) * 46. / (l * l * .55 + 26.); }
   float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(hash2(i), hash2(i + vec2(1,0)), f.x), mix(hash2(i + vec2(0,1)), hash2(i + 1.), f.x), f.y); }
-  float shadowed(vec3 view) {                                  // 1 in the light, 0 in shadow
+  float shadowed(vec3 view, float slack) {                     // 1 in the light, 0 in shadow. slack: metres that a thing must be away to throw one, of the 1800 the shadow map is deep
     vec4 q = shadowMat * vec4(view, 1.); vec3 p = q.xyz / q.w; vec2 e = min(p.xy, 1. - p.xy); float edge = smoothstep(0., .06, min(e.x, e.y)); if (edge <= 0. || p.z > 1.) return 1.;
-    float sum = 0.; vec2 o = p.xy * 2048. - .5, i0 = floor(o), f = o - i0; for (int i = -1; i <= 2; i++) for (int j = -1; j <= 2; j++) { vec2 k = vec2(i, j), w = clamp(2. - abs(k - f), 0., 1.); sum += w.x * w.y * step(p.z - .0007, unpackRGBAToDepth(texture2D(shadowMap, (i0 + k + .5) / 2048.))); }
+    float sum = 0.; vec2 o = p.xy * 2048. - .5, i0 = floor(o), f = o - i0; for (int i = -1; i <= 2; i++) for (int j = -1; j <= 2; j++) { vec2 k = vec2(i, j), w = clamp(2. - abs(k - f), 0., 1.); sum += w.x * w.y * step(p.z - slack / 1800., unpackRGBAToDepth(texture2D(shadowMap, (i0 + k + .5) / 2048.))); }
     return mix(1., sum / 9., edge);
-  }`;
+  }
+  float shadowed(vec3 view) { return shadowed(view, 1.26); }`;
 const image = (url, opts) => fetch(url, { signal: AbortSignal.timeout(25000) }).then(r => { if (!r.ok) throw new Error(`${r.status} for ${url}`); return r.blob(); }).then(b => createImageBitmap(b, opts));
 const flat = (r, g, b) => { const t = new THREE.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1); t.needsUpdate = true; return t; };
 
 const heights = new Map(), decoder = new OffscreenCanvas(256, 256).getContext('2d', { willReadFrequently: true });
-const seas = new Map();                                       // the free height data has false hills on the sea; these masks (one for each street tile) flatten it
+const seas = new Map();                                       // the free height data has false hills on the sea and carries buildings; these corrections (one for each street tile) put that right
+/* one correction, add: metres to add to each of 128 x 128 dots, laid into the height tile h. Coarser tiles get the average */
+function lay(h, z, x, y, m) {
+  const k = 14 - z, key = m.x + '/' + m.y; if (!m.add || k < 1 || k > 7 || m.x >> k !== x || m.y >> k !== y || !h.data || (h.laid ??= new Set()).has(key)) return false; h.laid.add(key); const n = 256 >> k, ox = (m.x - (x << k)) * n, oy = (m.y - (y << k)) * n, s = 128 / n; let changed = false;
+  for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { let v = 0; for (let b = 0; b < s; b++) for (let a = 0; a < s; a++) v += m.add[(j * s + b) * 128 + i * s + a]; v /= s * s; if (Math.abs(v) > .4) changed = true; h.data[(oy + j) * 256 + ox + i] += v; } return changed;
+}
 function calm(h, z, x, y, m) {
-  const k = 14 - z; if (k < 1 || k > 7 || m.x >> k !== x || m.y >> k !== y || !h.data) return false; const n = 256 >> k, ox = (m.x - (x << k)) * n, oy = (m.y - (y << k)) * n, s = 128 / n; let changed = false;
+  const k = 14 - z; if (!m.sea || k < 1 || k > 7 || m.x >> k !== x || m.y >> k !== y || !h.data) return false; const n = 256 >> k, ox = (m.x - (x << k)) * n, oy = (m.y - (y << k)) * n, s = 128 / n; let changed = false;
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) if (m.sea[Math.floor((j + .5) * s) * 128 + Math.floor((i + .5) * s)]) { const q = (oy + j) * 256 + ox + i; if (h.data[q] > -.5) { if (h.data[q] > 0) changed = true; h.data[q] = -.5; } } return changed;
+}
+/* the heights of a street tile as they came, with a rim from the tiles around it */
+async function rimmed(x, y) {
+  const W = 128 + PAD * 2, out = new Float32Array(W * W), X0 = x * 128 - PAD, Y0 = y * 128 - PAD, near = new Map(); for (const Y of [Y0, Y0 + W - 1]) for (const X of [X0, X0 + W - 1]) { const a = X >> 8, b = Y >> 8; near.set(a + '/' + b, heightTile(13, a, b)); } await Promise.all([...near.values()].map(h => h.ready)); const home = near.get((x >> 1) + '/' + (y >> 1));
+  for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = X0 + i, Y = Y0 + j, h = near.get((X >> 8) + '/' + (Y >> 8)); if (h?.raw) out[j * W + i] = h.raw[(Y & 255) * 256 + (X & 255)]; else if (home?.raw) { const hx = x >> 1 << 8, hy = y >> 1 << 8; out[j * W + i] = home.raw[clamp(Y - hy, 0, 255) * 256 + clamp(X - hx, 0, 255)]; } } return home?.raw ? out : null;
 }
 function heightTile(z, x, y) {
   const key = `${z}/${x}/${y}`; let h = heights.get(key);
   if (!h) {
     h = { data: null }; heights.set(key, h);
     h.ready = image(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).then(bmp => {
-      decoder.drawImage(bmp, 0, 0); const px = decoder.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536); for (let i = 0; i < 65536; i++) out[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; h.data = out; seas.forEach(m => calm(h, z, x, y, m));
+      decoder.drawImage(bmp, 0, 0); const px = decoder.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536); for (let i = 0; i < 65536; i++) out[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; if (z < 13) despike(out, z); h.data = out; if (z === 13) h.raw = out.slice(); seas.forEach(m => { lay(h, z, x, y, m); calm(h, z, x, y, m); });
     }).catch(() => { h.data = new Float32Array(65536); });
     if (heights.size > 300) heights.delete(heights.keys().next().value);
   }
@@ -96,7 +112,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const SHADOWS = {}, shadowFor = m => { const t = [m.material].flat()[0]; if (!m.castShadow || m.customDepthMaterial || !t || t.alphaTest > 0 || t.displacementMap) return; const side = t.shadowSide ?? [THREE.BackSide, THREE.FrontSide, THREE.DoubleSide][t.side], k = `${side}${!!m.isSkinnedMesh}${!!m.isInstancedMesh}${!!m.instanceColor}`; m.customDepthMaterial = SHADOWS[k] ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side }); };
   const breathe = () => new Promise(ok => setTimeout(ok, 18)), warmed = new WeakSet(); let queue = Promise.resolve(); const warm = o => queue = queue.then(async () => { const maps = new Set(); o.traverse(m => { for (const t of [m.material].flat()) if (t) for (const k of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'emissiveMap']) if (t[k]?.image && !warmed.has(t[k])) maps.add(t[k]); }); for (const t of maps) { warmed.add(t); renderer.initTexture(t); await breathe(); } { const was = renderer.getRenderTarget(); renderer.setRenderTarget(finish.target); const ready = renderer.compileAsync(o, camera, scene), swap = []; o.traverse(m => { if (m.isMesh) { shadowFor(m); if (m.castShadow && m.customDepthMaterial) { swap.push([m, m.material]); m.material = m.customDepthMaterial; } } }); let dark = null; if (swap.length && lamp.shadow.map) { renderer.setRenderTarget(lamp.shadow.map); dark = renderer.compileAsync(o, camera, scene); } swap.forEach(([m, t]) => { m.material = t; }); renderer.setRenderTarget(was); await ready; await dark; } await breathe(); }).catch(e => { console.warn('Preparing', e.message); });
   const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(60, 1, .1, 4e5), eye = V(2 * R), origin = V(2 * R), white = flat(255, 255, 255), dark = flat(0, 0, 0);
-  const S = { sun: { value: V(1) }, moon: { value: V(0, 1) }, moonlit: { value: 0 }, cam: { value: V(1) }, high: { value: 1 }, murk: { value: 1 }, shade: { value: 0 }, time: { value: 0 }, shadowMap: { value: white }, shadowMat: { value: new THREE.Matrix4() }, scanMap: { value: dark }, scanMat: { value: new THREE.Matrix4() }, scanFrom: { value: new THREE.Matrix4() }, scanOn: { value: 0 }, toWorld: { value: new THREE.Matrix3() }, wetness: { value: 0 }, probing: { value: 0 }, landA: { value: new THREE.Vector4(.46, 0, 0, .3) }, landB: { value: new THREE.Vector4(.45, 0, 0, 0) }, clayA: { value: new THREE.Vector3(.46, .24, .17) }, clayB: { value: new THREE.Vector3(.36, .22, .17) }, snowy: { value: 0 }, fog: { value: 0 }, over: { value: 1 }, flash: { value: 0 }, raining: { value: 0 }, beam: { value: 0 }, beamAt: { value: V() }, beamTo: { value: V(0, 0, 1) } };
+  const S = { sun: { value: V(1) }, moon: { value: V(0, 1) }, moonlit: { value: 0 }, cam: { value: V(1) }, high: { value: 1 }, murk: { value: 1 }, shade: { value: 0 }, time: { value: 0 }, shadowMap: { value: white }, shadowMat: { value: new THREE.Matrix4() }, scanMap: { value: dark }, scanMat: { value: new THREE.Matrix4() }, scanFrom: { value: new THREE.Matrix4() }, scanOn: { value: 0 }, toWorld: { value: new THREE.Matrix3() }, wind: { value: new THREE.Vector4(1, 0, 0, 0) }, gust: { value: V() }, sea: { value: Array.from({ length: 6 }, () => new THREE.Vector4()) }, chop: { value: .01 }, leafy: { value: V() }, wetness: { value: 0 }, probing: { value: 0 }, landA: { value: new THREE.Vector4(.46, 0, 0, .3) }, landB: { value: new THREE.Vector4(.45, 0, 0, 0) }, clayA: { value: new THREE.Vector3(.46, .24, .17) }, clayB: { value: new THREE.Vector3(.36, .22, .17) }, snowy: { value: 0 }, fog: { value: 0 }, over: { value: 1 }, flash: { value: 0 }, raining: { value: 0 }, beam: { value: 0 }, beamAt: { value: V() }, beamTo: { value: V(0, 0, 1) } };
   const placed = new Set(), put = (obj, at) => { obj.userData.at = at; obj.position.copy(at).sub(origin); obj.updateMatrixWorld(true); placed.add(obj); };
   const blank = v => { const t = new THREE.DataArrayTexture(new Uint8Array(4 * SURFACES).fill(v), 1, 1, SURFACES); t.needsUpdate = true; return t; }; Object.assign(S, { skin: { value: blank(115) }, relief: { value: blank(128) }, photo: { value: 0 } });
   { const pair = [new THREE.DataArrayTexture(), new THREE.DataArrayTexture()]; surfaces([['colour', pair[0]], ['shape', pair[1]]]).then(() => { S.skin.value = pair[0]; S.relief.value = pair[1]; S.photo.value = 1; }).catch(e => console.warn('Surfaces', e.message)); }
@@ -118,7 +134,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
           c += tone * (smoothstep(.0085, .0070, a) * 1.4 + exp(-a * 26.) * .42 + exp(-a * 5.) * .13) * open; float m = acos(clamp(dot(d, moonDir), -1., 1.)), size = .009;
           if (m < size) { vec3 x = normalize(cross(moonDir, vec3(0., 1., .01))), y = cross(x, moonDir); vec2 q = vec2(dot(d, x), dot(d, y)) / sin(size); float z = sqrt(max(0., 1. - dot(q, q))); vec3 n = x * q.x + y * q.y - moonDir * z; float lit = smoothstep(-.04, .22, dot(n, sun)), sea = .74 + .26 * smoothstep(.35, .62, noise(q * 2.4 + 7.)); c = mix(c, max(c, mix(c, vec3(.98, .96, .90) * sea, .06 + .94 * lit)), smoothstep(size, size * .94, m) * open); }
           c += vec3(.55, .62, .80) * exp(-m * 26.) * .22 * moonlit * (1. - day) * open; }
-        c = mix(c, horizonLight(s, toward), 1. - exp(-fog * .3 * exp(-over / .3) / max(sin(above), .02))); c += vec3(.62, .68, .85) * flash * (.25 + .75 * shade) * (.35 + .65 * exp(-above * 2.));
+        c = mix(c, horizonLight(s, toward), 1. - exp(-fog * .3 * exp(-over / .3) / max(sin(above), .02))); c += vec3(.62, .68, .85) * flash * (.25 + .75 * shade) * mix(.35, 1., 1. - smoothstep(-.12, .10, s)) * (.35 + .65 * exp(-above * 2.));
         gl_FragColor = vec4(c, 1.); if (probing > .5) gl_FragColor.rgb = pow(max(gl_FragColor.rgb, 0.), vec3(2.2));
       }` });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), skyMat), skyScene = new THREE.Scene(); sky.frustumCulled = false; skyScene.add(sky);
@@ -127,7 +143,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const N = CELLS, near = { box: V(), tex: { value: dark }, glow: { value: dark }, on: { value: 0 } }, wide = { tex: { value: dark }, on: { value: 0 } };
   const groundVertex = `attribute float h; attribute vec3 lay; varying vec2 u; varying vec3 up, n, view; varying float height; uniform vec3 centre; uniform float scanOn; uniform mat4 scanMat; void main() { u = uv; height = h; up = normalize(centre + position); n = lay; vec4 p = modelViewMatrix * vec4(position, 1.); if (scanOn > 1.5) { vec2 q = abs((scanMat * vec4(p.xyz, 1.)).xy - .5); p.xyz -= normalMatrix * up * 16. * smoothstep(.46, .53, max(q.x, q.y)); } view = p.xyz; gl_Position = projectionMatrix * p; }`;
   const groundFragment = LIGHT + PHOTO + /* glsl */`
-    varying vec2 u; varying vec3 up, n, view; varying float height; uniform sampler2D map, night, nearMap, wideMap, glowMap; uniform vec4 nightBox, mapBox; uniform vec3 nearBox, wideBox, grit; uniform float nearOn, wideOn; uniform vec4 gone;
+    varying vec2 u; varying vec3 up, n, view; varying float height; uniform sampler2D map, night, nearMap, wideMap, glowMap; uniform vec4 nightBox, mapBox, sea[6]; uniform float chop; uniform vec3 nearBox, wideBox, grit; uniform float nearOn, wideOn; uniform vec4 gone;
     vec3 pick(vec2 p, sampler2D t) { return texture2D(t, p).rgb; }
     vec3 clean(vec2 p) { vec2 z = vec2(textureSize(nearMap, 0)), i = floor(p * z - .5), f = p * z - .5 - i, w0 = (1. - f) * (1. - f) * (1. - f) / 6., w1 = (4. - 6. * f * f + 3. * f * f * f) / 6., w3 = f * f * f / 6., w2 = 1. - w0 - w1 - w3, g0 = w0 + w1, g1 = w2 + w3; vec2 a = (i - .5 + w1 / g0) / z + .0 , b = (i + 1.5 + w3 / g1) / z; return (textureLod(nearMap, vec2(a.x, a.y), 0.).rgb * g0.x + textureLod(nearMap, vec2(b.x, a.y), 0.).rgb * g1.x) * g0.y + (textureLod(nearMap, vec2(a.x, b.y), 0.).rgb * g0.x + textureLod(nearMap, vec2(b.x, b.y), 0.).rgb * g1.x) * g1.y; }
     void main() {
@@ -157,16 +173,21 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
       float bare = (1. - max(max(street, pave), max(water, sand))) * (1. - town * (1. - green)); land *= 1. + close * bare * ((noise(g / 2.5) - .5) * .20 + (noise(g / 9.) - .5) * .22 + (noise(g / 31.) - .5) * .16) + bare * fine * (noise(g * 7.) - .5) * .35;
       if (skinNear > .01 && bare - green > .05) { bool soil = land.g < land.r * 1.04; surface(g, soil ? 4. : 2., soil ? 3. : 2., tint, shape); land *= mix(vec3(1.), tint, skinNear * (bare - green) * .8); bump += shape * (bare - green); }
       vec3 east = normalize(cross(vec3(0., 1., 0.), up)); bump.xy *= skinNear * (1. - smoothstep(12., 70., m));
-      vec3 face = normalize(mix(n, up, water) + (east * bump.x + cross(up, east) * bump.y) * .9); float lightly = shadowed(view) * (1. - shade * .85), sunny = max(dot(face, sun), 0.) * lightly;
+      vec3 face = normalize(mix(n, up, water) + (east * bump.x + cross(up, east) * bump.y) * .9); float lightly = shadowed(view, .05) * (1. - shade * .85), sunny = max(dot(face, sun), 0.) * lightly;
       /* rain darkens stone and tar and leaves puddles; snow lies on what is flat, and less where people walk and drive */
       float hard = max(street, pave), soak = wetness * (1. - water) * (1. - smoothstep(4000., 14000., m)), pool = soak * hard * smoothstep(.54, .68, noise(g / 3.4) * .65 + noise(g / 1.1) * .35 + (wetness - .7) * .25); land *= mix(1., .60, soak * hard) * mix(1., .86, soak * (1. - hard)); land *= mix(1., .58, pool);
       float white = snowy * (1. - water) * smoothstep(.45, .8, dot(n, up)) * (1. - smoothstep(20., 70., dist)) * (1. - .62 * street * (.7 + .5 * noise(g / 1.3))) * (1. - .35 * pave); white = smoothstep(.12, .6, white * (.65 + .7 * noise(g / 2.1))); land = mix(land, vec3(.86, .89, .94) * (.93 + .1 * noise(g * 3.)), white * min(1., snowy * 1.6));
       vec3 base = mix(pow(land, vec3(.80)) * 1.12, mix(vec3(.055, .16, .27) + land * .35, vec3(.07, .205, .34), deep), water), lit = base * (vec3(.42, .47, .55) * (1. + shade * .35) + vec3(1., .95, .86) * mix(vec3(1., .72, .5), vec3(1.), smoothstep(0., .3, s)) * (.25 * (1. - shade) * (.35 + .65 * lightly) + .85 * sqrt(sunny)) * mix(1., .66, smoothstep(.35, .95, s)) * smoothstep(-.05, .15, s)); lit *= 1. - corner * .42; lit = 1.32 * lit / (1. + .42 * lit);
-      vec3 ripple = up; if (water > 0.) { float k = 1. - smoothstep(200., 6000., m); vec2 f = vec2(noise(g / 2.2 + time * .7) + .5 * noise(g * 1.9 - time * 1.1), noise(g / 2.2 + 31. - time * .6) + .5 * noise(g * 1.9 + 17. + time)) - .75; vec3 e = normalize(cross(vec3(0., 1., 0.), up)); ripple = normalize(up + (e * f.x + cross(up, e) * f.y) * .16 * k); }
-      vec3 mirror = reflect(dir, ripple); float fres = pow(1. - max(dot(-dir, ripple), 0.), 5.);
-      lit += water * (vec3(1., .86, .66) * (pow(max(dot(mirror, sun), 0.), 90.) * .9 + pow(max(dot(mirror, sun), 0.), 12.) * .16) * lightly + horizonLight(s, .4) * (.04 + fres * .55));
+      vec3 ripple = up; float foam = 0.; if (water > 0.) {
+        vec3 at_ = cameraPosition + dir * m, lean = vec3(0.); float foot = m * .0016 / max(abs(dot(dir, up)), .015), crest = 0., one = sqrt(chop / 3.) * (.55 + .9 * noise(g / 41.)), seenW = 0.; for (int i = 0; i < 6; i++) { float k = length(sea[i].xyz), near_ = 1. - smoothstep(.5, 1.6, k * foot), t = dot(at_, sea[i].xyz) + sea[i].w; t += .35 * sin(t); lean += sea[i].xyz / k * cos(t) * one * near_; crest += sin(t) / k * near_; seenW += near_ / k; }
+        float k = 1. - smoothstep(60., 1500., m); vec2 f = vec2(noise(g / .9 + time * .7) + .5 * noise(g * 3.1 - time * 1.1), noise(g / .9 + 31. - time * .6) + .5 * noise(g * 3.1 + 17. + time)) - .75; vec3 e = normalize(cross(vec3(0., 1., 0.), up)); lean += (e * f.x + cross(up, e) * f.y) * sqrt(chop) * .55 * k;
+        if (raining * fine > .01) { vec2 c2 = g * 2.6, i2 = floor(c2), o2 = fract(c2) - .5 - (vec2(hash2(i2 + 7.), hash2(i2 + 13.)) - .5) * .5; float born = fract(time * 1.3 + hash2(i2)), away = length(o2), ring = step(hash2(i2 + floor(time * 1.3 + hash2(i2))), .3 + raining * .6) * sin((away - born * .45) * 60.) * smoothstep(.09, 0., abs(away - born * .45)) * (1. - born) * raining * fine; lean += (e * o2.x - cross(up, e) * o2.y) / max(away, .02) * ring * .35; }
+        ripple = normalize(up - lean); float wild = smoothstep(.034, .085, chop); if (wild > 0.) { float top_ = crest / max(seenW, .01), rag = noise(g / .7 + time * .15) * .55 + noise(g / 2.9 - time * .1) * .45; foam = mix(wild * .10 * smoothstep(.45, .75, noise(g / 60.)), smoothstep(.42, .72, top_ + (rag - .5) * .9) * smoothstep(.40, .62, rag) * (.35 + .65 * wild) * wild, 1. - smoothstep(150., 900., m)); } }
+      vec3 mirror = reflect(dir, ripple); float up_ = dot(mirror, up); mirror = normalize(mirror + up * max(0., .02 - up_) * 2.); float fres = .02 + .98 * pow(1. - max(dot(-dir, ripple), 0.), 5.) / (1. + 7. * sqrt(chop)), tight = 1. / (.0035 + chop * .22), hot = pow(max(dot(mirror, sun), 0.), tight);
+      vec3 heaven_ = mix(horizonLight(s, towardSun(up, mirror)), mix(vec3(.30, .50, .82), vec3(.58, .64, .71), shade), smoothstep(0., .6, up_));
+      lit = mix(lit, heaven_, water * min(.86, fres)) + water * vec3(1., .86, .66) * hot * (.35 + .012 * tight) * lightly; lit = mix(lit, vec3(.90, .93, .95) * (.55 + .45 * lightly), water * foam);
       float glow = smoothstep(.20, .92, dot(texture2D(night, nightBox.xy + u * nightBox.zw).rgb, vec3(.4, .4, .2))), mo = moonOn(up);
-      vec3 black = base * (vec3(.10, .135, .25) + vec3(.26, .32, .46) * mo * (.4 + .6 * max(dot(face, moon), 0.))) + vec3(.012, .019, .055); black += water * (vec3(.55, .62, .75) * pow(max(dot(mirror, moon), 0.), 60.) * mo * .6 + horizonLight(s, .4) * fres * .5);
+      vec3 black = base * (vec3(.10, .135, .25) + vec3(.26, .32, .46) * mo * (.4 + .6 * max(dot(face, moon), 0.))) + vec3(.012, .019, .055); black += water * (vec3(.55, .62, .75) * pow(max(dot(mirror, moon), 0.), 60.) * mo * .6 + horizonLight(s, .4) * fres * .5) + vec3(.10, .12, .16) * water * foam;
       float low = 1. - smoothstep(1., 9., high); glow *= mix(1., .16 + .3 * smoothstep(4., 40., dist), low); glow *= mix(1., .10 + .62 * smoothstep(.16, .58, dot(land, vec3(.34, .33, .33))), smoothstep(1., 5., high)); glow *= (1. - .85 * water) * (1. - known * (1. - smoothstep(1500., 5000., m)));
       black += (vec3(1., .66, .32) * glow * 1.15 + vec3(1., .9, .7) * glow * glow * .6) * mix(1., .4, close); black += base * vec3(1.9, 1.35, .82) * lamps * 1.25 + vec3(1., .66, .33) * street * smoothstep(300., 1500., m) * known * (.10 + .30 * noise(g / 24.));
       vec3 seen = mix(black, lit, day); seen += base * beams(dir * m, face);
@@ -241,27 +262,29 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   let passNo = 0, sentIn = -1; const twins = [], same = (u, id) => twins.some(t => t !== u && t[id] === u[id]), sendLess = m => { if (twins.length < 2) twins.push(m.material.uniforms); m.renderOrder = 1; m.onBeforeRender = (_, scene_, cam_, geo_, mat) => { if (!mat.uniforms) return; const P = renderer.properties.get(mat), l = P.uniformsList, first = sentIn !== passNo; if (!l) { sentIn = -1; return; } if (l !== P.allOf_ && l !== P.ownOf_) { const own = l.filter(u => !same(mat.uniforms, u.id)); P.ownOf_ = own; info.sent = [own.length, l.length]; P.allOf_ = [...own, ...l.filter(u => same(mat.uniforms, u.id))]; } P.uniformsList = first ? P.allOf_ : P.ownOf_; sentIn = passNo; }; };
   function drop(t) { if (t.z === 14 && t.mesh) for (const q of [...tiles.values()]) if (q.z > 14 && q.x >> (q.z - 14) === t.x && q.y >> (q.z - 14) === t.y) drop(q); if (t.mesh) { scene.remove(t.mesh); placed.delete(t.mesh); t.mesh.geometry.dispose(); scrap(t.mesh.material); t.nightKey?.users.delete(t.uniforms); } t.tex?.dispose(); tiles.delete(t.key); }
   function flatten(m) {                                       // apply one sea mask, then rebuild the ground that used the old heights
-    const key = `${m.x}/${m.y}`; if (seas.has(key)) return; seas.set(key, m); if (seas.size > 400) seas.delete(seas.keys().next().value); let changed = false; for (let z = 13; z >= 7; z--) { const k = 14 - z, h = heights.get(`${z}/${m.x >> k}/${m.y >> k}`); if (h?.data && calm(h, z, m.x >> k, m.y >> k, m)) changed = true; } if (!changed) return;
+    const key = `${m.x}/${m.y}`; if (seas.has(key)) return; seas.set(key, m); if (seas.size > 400) seas.delete(seas.keys().next().value); let changed = false; for (let z = 13; z >= 7; z--) { const k = 14 - z, h = heights.get(`${z}/${m.x >> k}/${m.y >> k}`); if (!h?.data) continue; if (lay(h, z, m.x >> k, m.y >> k, m)) changed = true; if (m.sea && calm(h, z, m.x >> k, m.y >> k, m)) changed = true; } if (!changed) return;
     for (const t of tiles.values()) { if (t.state !== 2 || t.z < 11) continue; const k = t.z - 14; if (k >= 0 ? t.x >> k !== m.x || t.y >> k !== m.y : m.x >> -k !== t.x || m.y >> -k !== t.y) continue; t.stale = true; }
   }
-  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = []; let settled = false, budget = 0;
+  const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = []; let settled = false, nearby = false, budget = 0;
+  /* every frame: free places go to the next pieces of land. During play only a few at a time, so that no frame is late */
+  function fetchMore() { for (let left = nearby ? 3 : 10; left > 0 && running < 10 && wanted.length; left--) { const [, t, own] = wanted.shift(); load(t, own); } }
   function chooseTiles(everyWay) {
-    frame++; wanted = []; shown.length = 0; budget = 0; let whole = true; frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
+    frame++; wanted = []; shown.length = 0; budget = 0; let whole = true, round_ = true; const miss = gap => { whole = false; if (gap < 2500) round_ = false; }; frustum.setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse));
     const reach = Math.sqrt(Math.max(1, eye.lengthSq() - R * R)) + 260000, detail = small ? .5 : .4;
     const visible = t => { const d = eye.distanceTo(t.mid) - t.r; if (d > reach) return false; if (d < everyWay) return true; sphere.center.copy(t.mid).sub(origin); sphere.radius = t.r; return frustum.intersectsSphere(sphere); };
     const visit = (z, x, y) => {
       const t = tileInfo(z, x, y); if (!visible(t)) return true; t.used = frame; const gap = eye.distanceTo(t.mid) - Math.min(t.r, t.width) * .7, close = Math.max(20, gap), split = z < FINE && budget < 460 && (t.width / close > detail || (z < 14 && t.fields.length && close < 24000));
       const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now())) || (own && needs(t))) wanted.push([z + (z > 5 ? close / 400000 : 0) + (own ? 0 : 1.5), t, own]);
       if (split) { budget++; const mark = shown.length, done = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const from = shown.length; done[k] = visit(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)) ? 1 : 0; if (!done[k]) shown.length = from; } if (done.every(Boolean)) return true; whole = false; if (t.state !== 2) { shown.length = mark; return false; } t.uniforms.gone.value.set(...done); shown.push(t); return true; }
-      else if (t.state !== 2) { if (t.state !== 3) whole = false; return false; }
-      if (t.z <= 14 && !t.tex && !t.none) whole = false; t.uniforms.gone.value.set(0, 0, 0, 0); shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
+      else if (t.state !== 2) { if (t.state !== 3) miss(gap); return false; }
+      if (t.z <= 14 && !t.tex && !t.none) miss(gap); t.uniforms.gone.value.set(0, 0, 0, 0); shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
     };
     for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) visit(2, x, y);
     for (const t of shown) if (t.stale && running < 10) { t.stale = false; build(t); }
     tiles.forEach(t => { if (t.mesh) t.mesh.visible = false; }); shown.forEach(t => { t.mesh.visible = true; });
-    wanted.sort((a, b) => a[0] - b[0]); for (const [, t, own] of wanted) { if (running >= 10) break; load(t, own); }
+    wanted.sort((a, b) => a[0] - b[0]); fetchMore();
     if (tiles.size > 1000) [...tiles.values()].filter(t => t.z > 3 && t.state !== 1 && !t.asking && frame - t.used > 30).sort((a, b) => a.used - b.used).slice(0, 300).forEach(t => { if (tiles.has(t.key)) drop(t); });
-    settled = whole;
+    settled = whole; nearby = round_;                             // nearby: the land within 2.5 km is complete, whatever is still loading at the horizon
   }
 
   /* ── Streets and buildings, prepared by the worker ── */
@@ -346,13 +369,13 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   worker.onmessage = ({ data: d }) => { const j = jobs.get(d.id); if (!j) return; jobs.delete(d.id); d.error ? j[1](new Error(d.error)) : j[0](d.out); };
   worker.onerror = e => { workerDead = e.message || 'The street worker did not start'; console.warn(workerDead); jobs.forEach(j => j[1](new Error(workerDead))); jobs.clear(); };
   const ask = (msg, move = []) => new Promise((ok, no) => { if (workerDead) return no(new Error(workerDead)); jobs.set(++jobId, [ok, no]); worker.postMessage({ id: jobId, ...msg }, move); });
-  const cities = new Map(); let cityJobs = 0, citySettled = false, version = 0;
+  const cities = new Map(); let cityJobs = 0, citySettled = false, cityNear = false, nearSince = 0, version = 0;
   async function city(x, y) {
     const key = `${x}/${y}`, old = cities.get(key), c = { used: frame, x, y, group: old?.group, data: old?.data }; cities.set(key, c); cityJobs++;      // the old one stays in view until the new one is ready
     try {
-      const ht = heightTile(13, x >> 1, y >> 1); const style = styleOf(await landAt(TILE_LAT(y + .5, 14), TILE_LON(x + .5, 14))).build; await ht.ready; const d = await ask({ city: { x, y, style, data: ht.data, fields: fieldsIn(TILE_LAT(y, 14), TILE_LAT(y + 1, 14), TILE_LON(x, 14), TILE_LON(x + 1, 14)).map(({ lat, lon, elev, strips, grid, n, cell, tops }) => ({ lat, lon, elev, strips, grid, n, cell, tops })) } });
+      const ht = heightTile(13, x >> 1, y >> 1); const style = styleOf(await landAt(TILE_LAT(y + .5, 14), TILE_LON(x + .5, 14))).build; await ht.ready; const la_ = TILE_LAT(y + .5, 14), lo_ = TILE_LON(x + .5, 14), wide = await rimmed(x, y), built = !(la_ > 24.5 && la_ < 72 && lo_ > -170 && lo_ < -52); const d = await ask({ city: { x, y, style, wide, built, data: ht.data, fields: fieldsIn(TILE_LAT(y, 14), TILE_LAT(y + 1, 14), TILE_LON(x, 14), TILE_LON(x + 1, 14)).map(({ lat, lon, elev, strips, grid, n, cell, tops }) => ({ lat, lon, elev, strips, grid, n, cell, tops })) } });
       if (cities.get(key) !== c) { worker.postMessage({ drop: key }); return; }
-      if (d.sea) flatten({ x, y, sea: d.sea }); const g = new THREE.Group(); if (c.group) clear(c); c.data = d; for (const b of d.blocks) { if (!b) continue; const q = new THREE.BufferGeometry(); for (const [k, n] of [['pos', 3], ['lay', 3], ['tint', 3], ['wall', 4], ['plan', 3]]) q.setAttribute(k === 'pos' ? 'position' : k, new THREE.BufferAttribute(b[k], n)); q.setIndex(new THREE.BufferAttribute(b.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, cityMat); m.castShadow = true; g.add(m); }
+      if (d.sea || d.ground) { let add = null; if (d.ground) { add = d.ground; const W = 128 + PAD * 2; for (let j = 0; j < 128; j++) for (let i = 0; i < 128; i++) add[j * 128 + i] -= wide[(j + PAD) * W + i + PAD]; d.ground = null; } flatten({ x, y, sea: d.sea, add }); } const g = new THREE.Group(); if (c.group) clear(c); c.data = d; for (const b of d.blocks) { if (!b) continue; const q = new THREE.BufferGeometry(); for (const [k, n] of [['pos', 3], ['lay', 3], ['tint', 3], ['wall', 4], ['plan', 3]]) q.setAttribute(k === 'pos' ? 'position' : k, new THREE.BufferAttribute(b[k], n)); q.setIndex(new THREE.BufferAttribute(b.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, cityMat); m.castShadow = true; g.add(m); }
       if (d.marks) { const q = new THREE.BufferGeometry(); q.setAttribute('position', new THREE.BufferAttribute(d.marks.pos, 3)); q.setAttribute('way', new THREE.BufferAttribute(d.marks.way, 3)); q.setIndex(new THREE.BufferAttribute(d.marks.index, 1)); q.computeBoundingSphere(); const m = new THREE.Mesh(q, markMat); m.renderOrder = 2; g.add(m); }
       put(g, V(...d.centre)); scene.add(g); c.group = g; d.blocks = null; d.marks = null; version++;
     } catch (err) { console.warn('Streets', key, err.message); if (!c.group) c.failed = true; c.again = performance.now() + 15000; } finally { cityJobs--; }
@@ -370,11 +393,11 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const dropCity = key => { const c = cities.get(key); if (c?.group) clear(c); worker.postMessage({ drop: key }); cities.delete(key); };
   let reachCity = small ? 1900 : 3000;
   function chooseCities(lat, lon, agl) {
-    cities.forEach(c => { if (c.group) c.group.visible = agl < 9000; }); if (agl > 4500) { citySettled = true; if (agl > 30000) [...cities.keys()].forEach(dropCity); return; }
+    cities.forEach(c => { if (c.group) c.group.visible = agl < 9000; }); if (agl > 4500) { citySettled = cityNear = true; if (agl > 30000) [...cities.keys()].forEach(dropCity); return; }
     const X = tileX(lon, 14), Y = tileY(lat, 14), x = Math.floor(X), y = Math.floor(Y), size = metres(lat), reach = reachCity, need = [], k = Math.ceil(reach / size);
     for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const d = Math.hypot((clamp(X, x + i, x + i + 1) - X) * size, (clamp(Y, y + j, y + j + 1) - Y) * size); if (d < reach) need.push([d, x + i, y + j]); }
-    need.sort((a, b) => a[0] - b[0]); citySettled = true;
-    for (const [, i, j] of need) { let c = cities.get(`${i}/${j}`); if (c?.failed && performance.now() > c.again) { cities.delete(`${i}/${j}`); c = null; } if (c) c.used = frame; if ((!c || (c.stale && c.group)) && cityJobs < 3) city(i, j); if (!c || c.stale || !(c.group || c.failed)) citySettled = false; }
+    need.sort((a, b) => a[0] - b[0]); citySettled = true; let round_ = true;
+    for (const [d, i, j] of need) { let c = cities.get(`${i}/${j}`); if (c?.failed && performance.now() > c.again) { cities.delete(`${i}/${j}`); c = null; } if (c) c.used = frame; if ((!c || (c.stale && c.group)) && cityJobs < 3) city(i, j); if (!c || c.stale || !(c.group || c.failed)) { citySettled = false; if (d < 350 && !c?.group && !c?.failed) round_ = false; } } if (round_ && !cityNear) nearSince = version; cityNear = round_;
     if (cities.size > need.length + 10) [...cities].filter(([, c]) => frame - c.used > 60).sort((a, b) => a[1].used - b[1].used).slice(0, 6).forEach(([key]) => dropCity(key));
   }
   /* repaint the squares of ground when the player nears their edge or new streets arrive */
@@ -477,13 +500,13 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const w = canvas.clientWidth, h = canvas.clientHeight; if (!w) return info; if (w !== W || h !== H) { W = w; H = h; renderer.setPixelRatio(Math.min(2, devicePixelRatio, Math.max(1, Math.sqrt(3.2e6 / (W * H))))); renderer.setSize(W, H, false); if (res < 0) { const n = canvas.width * canvas.height; res = SIZES.findIndex(k => n * k * k < 2.4e6); if (res < 0) res = SIZES.length - 1; res = Math.min(res, least()); } camera.aspect = W / H; }
     eye.copy(v.eye); if (origin.distanceTo(eye) > 1500) { origin.set(Math.round(eye.x), Math.round(eye.y), Math.round(eye.z)); placed.forEach(o => { o.position.copy(o.userData.at).sub(origin); o.updateMatrixWorld(true); }); }
     const heaven = skyAt(v.ms), up = eye.clone().normalize(), [lat, lon] = latLon(eye), focus = v.focus ?? eye, [fLat, fLon] = latLon(focus); S.sun.value.copy(heaven.sun); S.moon.value.copy(heaven.moon); S.moonlit.value = heaven.moonlit; keepUp(now); S.time.value = now / 1000 % 3600; lookUp(now, fLat, fLon); findPanes(now);
-    const alt = eye.length() - R, agl = Math.max(.1, alt - groundAt(lat, lon)); S.cam.value.copy(eye).divideScalar(R); S.high.value = alt / 1000; S.over.value = agl / 1000; weatherNow(now, up);
+    const alt = eye.length() - R, agl = Math.max(.1, alt - groundAt(lat, lon)); S.cam.value.copy(eye).divideScalar(R); S.high.value = alt / 1000; S.over.value = agl / 1000; weatherNow(now, up); leaves(v.ms, lat);
     camera.position.copy(eye).sub(origin); camera.quaternion.copy(v.quat); camera.fov = v.fov ?? 60; const far = Math.sqrt(Math.max(1, eye.lengthSq() - R * R)) + 420000, split = v.split ?? 45; camera.near = .1; camera.far = far; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); S.toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon).multiplyScalar(60.3).sub(S.cam.value).normalize();
-    if (now - lastChoice > 140 || eye.distanceTo(lastEye) > 400) { lastChoice = now; lastEye.copy(eye); chooseTiles(v.around ?? 500); chooseCities(fLat, fLon, agl); paint(fLat, fLon, agl); hangSigns(fLat, fLon, agl); layRunways(); }
+    if (now - lastChoice > 140 || eye.distanceTo(lastEye) > 400) { lastChoice = now; lastEye.copy(eye); chooseTiles(v.around ?? 500); chooseCities(fLat, fLon, agl); paint(fLat, fLon, agl); hangSigns(fLat, fLon, agl); layRunways(); } else fetchMore();
     moveClouds(now, up, lat, lon); fall(now, up, lat, lon, v.speed); { const b = beam_; S.beam.value = b ? b.power : 0; torch.intensity = b ? b.power * 260 : 0; if (b) { S.beamAt.value.copy(b.at).sub(eye); S.beamTo.value.copy(b.to); torch.position.copy(b.at).sub(origin); torch.target.position.copy(torch.position).add(b.to); torch.updateMatrixWorld(); torch.target.updateMatrixWorld(); } }
 
     const s = up.dot(heaven.sun), day = smooth(-.12, .10, s), moonUp = heaven.moonlit * smooth(0, .3, up.dot(heaven.moon)), key = s > -.06 ? heaven.sun : moonUp > .1 ? heaven.moon : up, clear = (1 - S.shade.value * .85) * Math.exp(-S.fog.value * .12), size = v.shadow ?? 150, tone = smooth(0, .3, s);
-    const texel = size * 2 / 2048, F = frameAt(key), f = focus.clone(), snap = d => { const q = f.dot(d); f.addScaledVector(d, Math.round(q / texel) * texel - q); }; snap(F[0]); snap(F[1]); lamp.target.position.copy(f).sub(origin); lamp.position.copy(lamp.target.position).addScaledVector(key, 900); if (key.dot(up) < .04) lamp.position.addScaledVector(up, 40); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld();
+    const texel = size * 2 / 2048; lamp.shadow.normalBias = texel * .6; lamp.shadow.bias = -(.02 + texel * .8) / 1800; const F = frameAt(key), f = focus.clone(), snap = d => { const q = f.dot(d); f.addScaledVector(d, Math.round(q / texel) * texel - q); }; snap(F[0]); snap(F[1]); lamp.target.position.copy(f).sub(origin); lamp.position.copy(lamp.target.position).addScaledVector(key, 900); if (key.dot(up) < .04) lamp.position.addScaledVector(up, 40); lamp.target.updateMatrixWorld(); lamp.updateMatrixWorld();
     const sc = lamp.shadow.camera; sc.up.copy(F[1]); if (sc.right !== size) { Object.assign(sc, { left: -size, right: size, top: size, bottom: -size, near: 100, far: 1900 }); sc.updateProjectionMatrix(); }
     lamp.color.setRGB(key === heaven.sun ? 1 : .66, key === heaven.sun ? .70 + .30 * tone : .76, key === heaven.sun ? .46 + .5 * tone : 1); lamp.intensity = (key === heaven.sun ? .4 + 2.3 * smooth(-.06, .22, s) : .25 + .9 * moonUp) * clear; fill.position.copy(up); fill.color.setRGB(.60 + .4 * day, .70 + .3 * day, 1); fill.groundColor.setRGB(.10 + .34 * day, .11 + .34 * day, .20 + .22 * day); fill.intensity = .8 + .75 * day; { const town = cities.size && agl < 60 ? (1 - day) : 0; fill.color.lerp(LAMP, town * .62); fill.groundColor.lerp(LAMP, town * .30); fill.intensity += town * .95; }
     if (!envMap) { S.probing.value = 1; envMap = pmrem.fromScene(skyScene, .02, .1, 10); S.probing.value = 0; scene.environment = envMap.texture; }
@@ -492,7 +515,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     camera.near = split; camera.updateProjectionMatrix(); S.shadowMat.value.multiplyMatrices(lamp.shadow.matrix, camera.matrixWorld); S.scanMat.value.multiplyMatrices(S.scanFrom.value, camera.matrixWorld); camera.layers.enable(1); const calls0 = renderer.info.render; finish.partly(() => renderer.render(scene, camera)); if (lamp.shadow.map) S.shadowMap.value = lamp.shadow.map.texture; const tris = calls0.triangles, calls = calls0.calls;
     renderer.clearDepth(); camera.near = v.near ?? .12; camera.far = split * 1.02; camera.updateProjectionMatrix(); camera.layers.disable(1); renderer.render(scene, camera); camera.layers.enable(1); const nearWas = camera.near, farWas = camera.far; camera.near = v.near ?? .12; camera.far = far; camera.updateProjectionMatrix();
     { const t = Math.tan(camera.fov * rad / 2), p = heaven.sun.clone().applyQuaternion(camera.quaternion.clone().invert()), ahead = -p.z; lens.set(t * camera.aspect, t); let low = 0; if (ahead > .05) { sunSpot.set(p.x / ahead / lens.x * .5 + .5, p.y / ahead / lens.y * .5 + .5); const out = Math.max(Math.abs(sunSpot.x - .5), Math.abs(sunSpot.y - .5)); low = .55 * smooth(1.1, .5, out) * smooth(-.04, .03, s) * (1 - .6 * smooth(.25, .8, s)) * (1 - S.shade.value); } finish.show({ near: nearWas, far: farWas, lens, sun: low > .001 ? sunSpot : null, low, day, shade: grade > 1, now, panes, screen: [W, H] }); }
-    return info = { alt, agl, lat, lon, day, sunHeight: Math.asin(clamp(s, -1, 1)) / rad, settled, citySettled, painted: !!near.at && near.at.version === version, tiles: shown.length, waiting: wanted.length + running, refused, cities: cities.size, triangles: tris, calls, workerDead };
+    return info = { alt, agl, lat, lon, day, sunHeight: Math.asin(clamp(s, -1, 1)) / rad, settled, nearby, cityNear, paintedNear: !!near.at && near.at.version >= nearSince, citySettled, painted: !!near.at && near.at.version === version, tiles: shown.length, waiting: wanted.length + running, refused, cities: cities.size, triangles: tris, calls, workerDead };
   }
   /* real weather at a place, from Open-Meteo; keeps calm air if it does not answer */
   async function weather(lat, lon) {
@@ -507,8 +530,18 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     Object.assign(sought, { shade: smooth(.5, 1, w.cover) * .9, murk: clamp(all * 9.75, .7, 3), fog: Math.max(0, all - 3 / 9.75), wetness: rain > 0 ? clamp(.55 + rain * .12, 0, 1) : 0, raining: clamp(rain / 6, 0, 1), snowy: clamp(Math.max((w.depth ?? 0) * 12, snow > 0 ? .35 + snow * .12 : 0), 0, 1), rain, snow, storm: !!w.storm }); if (now) for (const k of ['shade', 'murk', 'fog', 'wetness', 'raining', 'snowy']) S[k].value = sought[k]; cloudAt = 0;
   }
   const sought = { shade: 0, murk: 1, fog: 0, wetness: 0, raining: 0, snowy: 0, rain: 0, snow: 0, storm: false }; let tick = 0, nextFlash = 0, bolt = null, onThunder = null, beam_ = null;
+  /* the wind near the ground: gusts are waves that travel over the land as fast as the air does. They are counted from the globe itself, so nothing jumps when the drawing's origin moves */
+  const airAt = V(), side_ = V(); let airFrom = null, airWas = 0, blown = 0, seaTime = 0;
+  function blow(dt, up) {
+    if (airFrom !== sky_.from || airWas !== sky_.wind || airAt.distanceTo(up) * R > 20000) { airFrom = sky_.from; airWas = sky_.wind; airAt.copy(up); const [e, n] = frameAt(up), d = V().addScaledVector(e, -Math.sin(airFrom * rad)).addScaledVector(n, -Math.cos(airFrom * rad)).normalize(); S.wind.value.set(d.x, d.y, d.z, S.wind.value.w); side_.crossVectors(up, d).normalize();
+      /* the sea: six waves around the way the wind blows. Stronger wind makes longer ones; each runs as fast as water waves of its length do */
+      const long = clamp(.42 * sky_.wind ** 1.25, .7, 30); WAVES.forEach(([size, turn], i) => { const k = Math.PI * 2 / (long * size), q = V().addScaledVector(d, Math.cos(turn) * k).addScaledVector(side_, Math.sin(turn) * k); S.sea.value[i].set(q.x, q.y, q.z, 0); }); }
+    const w = S.wind.value; w.w += (Math.max(0, sky_.wind) * .8 - w.w) * (1 - Math.exp(-dt / 2)); blown += w.w * dt; const a = origin.x * w.x + origin.y * w.y + origin.z * w.z, b = origin.dot(side_), T = Math.PI * 2; GUSTS.forEach(([p, q], i) => S.gust.value.setComponent(i, (p * (a - blown) + q * b) % T)); seaTime += dt; S.sea.value.forEach(k => { const n = Math.hypot(k.x, k.y, k.z); k.w = (origin.x * k.x + origin.y * k.y + origin.z * k.z - Math.sqrt(9.81 * n) * seaTime) % T; }); S.chop.value = .003 + .0052 * w.w / .8;      // how steep the water is: Cox and Munk's measurements
+  }
+  /* what the time of year does to leaves: x how many of the trees that lose their leaves are bare, y how far the leaves have turned, z how many trees lose them at all: none near the equator */
+  function leaves(ms, lat) { const d = new Date(ms), day = ((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 864e5 + (lat < 0 ? 182.5 : 0)) % 365, far = smooth(27, 43, Math.abs(lat)), early = (Math.abs(lat) - 45) * .8, fall = smooth(292 - early, 336 - early, day), spring = smooth(84 + early, 122 + early, day); S.leafy.value.set(day > 200 ? fall : 1 - spring, day > 200 ? smooth(262 - early, 305 - early, day) : 0, far * .93); }
   function weatherNow(now, up) {
-    const dt = clamp((now - tick) / 1000, 0, .1); tick = now; for (const [k, t] of [['shade', 2], ['murk', 2], ['fog', 2], ['wetness', sought.wetness > S.wetness.value ? 6 : 60], ['raining', 1.5], ['snowy', 5]]) S[k].value += (sought[k] - S[k].value) * (1 - Math.exp(-dt / t));
+    const dt = clamp((now - tick) / 1000, 0, .1); tick = now; blow(dt, up); for (const [k, t] of [['shade', 2], ['murk', 2], ['fog', 2], ['wetness', sought.wetness > S.wetness.value ? 6 : 60], ['raining', 1.5], ['snowy', 5]]) S[k].value += (sought[k] - S[k].value) * (1 - Math.exp(-dt / t));
     if (sought.storm && now > nextFlash) { if (nextFlash) { const km = .4 + Math.random() ** 1.5 * 9; bolt = { t: now, k: clamp(1.5 / (1 + km * .5), .15, 1), beats: [0, 70 + Math.random() * 60, 190 + Math.random() * 160] }; onThunder?.(km * 1000 / 343, bolt.k); } nextFlash = now + 5000 + Math.random() * 16000; } if (!sought.storm) nextFlash = 0;
     let f = 0; if (bolt) { for (const b of bolt.beats) { const t = now - bolt.t - b; if (t > 0) f = Math.max(f, Math.exp(-t / 60)); } if (now - bolt.t > 1500) bolt = null; else f *= bolt.k; } S.flash.value = f;
   }

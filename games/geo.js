@@ -31,7 +31,7 @@ export function level(fields, lat, lon, h) {
   return h;
 }
 /* The ground people stand on: the finest terrain triangles (32 by 32 cells in each zoom 16 tile), read from one zoom 13 height tile */
-export const CELLS = 32, FINE = 16;
+export const CELLS = 32, FINE = 16, PAD = 16;
 export function facet(data, hx, hy, fields, X, Y) {            // X, Y: position in zoom 14 tiles
   const g = 4 * CELLS, x = X * g, y = Y * g, i = Math.floor(x), j = Math.floor(y), a = x - i, b = y - j;
   const at = (p, q) => level(fields, TILE_LAT(q / g, 14), TILE_LON(p / g, 14), Math.max(0, sample(data, p / g / 2 - hx, q / g / 2 - hy)));
@@ -40,3 +40,16 @@ export function facet(data, hx, hy, fields, X, Y) {            // X, Y: position
 }
 export const PLAIN = 0, ROAD = 1, PATH = 2, GRASS = 3, SAND = 4, WATER = 5, WOOD = 6;
 export const seeded = n => { let s = n >>> 0 || 1; return () => { s = Math.imul(s ^ s >>> 15, 2246822519) + 1640531527 >>> 0; let t = Math.imul(s ^ s >>> 13, 3266489917); return ((t ^ t >>> 16) >>> 0) / 4294967296; }; };
+
+/* The satellite heights hold false needles and pits, up to 2 km tall, mostly over water. h: 256 x 256 heights, put right in place. A dot is false when hardly any other dot
+   around it has its height and the land there is flat for so big a step. Real peaks stand on steep land and real cliffs have many dots at the top, so both stay */
+export function despike(h, z = 12) {
+  const step = Math.max(60, 120000 / 2 ** z), W = 256, r = 3, was = Float32Array.from(h), near = new Float32Array(49); let count = 0;
+  for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+    const v = was[y * W + x], l = was[y * W + Math.max(0, x - 1)], e = was[y * W + Math.min(W - 1, x + 1)], u = was[Math.max(0, y - 1) * W + x], d = was[Math.min(W - 1, y + 1) * W + x];
+    if (Math.max(Math.abs(v - l), Math.abs(v - e), Math.abs(v - u), Math.abs(v - d)) < step) continue;
+    let n = 0; for (let b = Math.max(0, y - r); b <= Math.min(W - 1, y + r); b++) for (let a = Math.max(0, x - r); a <= Math.min(W - 1, x + r); a++) near[n++] = was[b * W + a];
+    const s = near.subarray(0, n).sort(), mid = s[n >> 1], off = Math.abs(v - mid); if (off < step || off < 60 + 3 * (s[Math.floor(n * .75)] - s[Math.floor(n * .25)])) continue;
+    let same = 0; for (let i = 0; i < n; i++) if (Math.abs(s[i] - v) < off * .4) same++; if (same > n * .2) continue; h[y * W + x] = mid; count++;
+  } return count;
+}

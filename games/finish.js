@@ -15,13 +15,13 @@ export function createFinish(renderer) {
   let W = 0, H = 0, main = null, half = null, soft = null, steps = [], frosts = [], eye = null, eyeWas = null, first = true, last = 0;
 
   const DEPTH = `uniform sampler2D depth; uniform vec2 px, lens; uniform float near, far; float away(vec2 p) { float d = texture2D(depth, p).r; return near * far / (far - d * (far - near)); } vec3 at(vec2 p) { float z = away(p); return vec3((p * 2. - 1.) * lens * z, -z); }`;
-  /* shade where surfaces meet, after McGuire's scalable ambient obscurance */
+  /* shade where surfaces meet, after McGuire's scalable ambient obscurance. It never takes more than two thirds of the light: on things a pixel or two wide, like grass, it guesses badly */
   const shadeMat = pass(`varying vec2 u; ${DEPTH} uniform float reach, limit;
     void main() { vec3 c = at(u); float z = -c.z; if (z > limit) { gl_FragColor = vec4(1., z / 64., 0., 1.); return; }
       vec3 r = at(u + vec2(px.x, 0.)) - c, l = c - at(u - vec2(px.x, 0.)), t = at(u + vec2(0., px.y)) - c, b = c - at(u - vec2(0., px.y)); vec3 n = normalize(cross(abs(r.z) < abs(l.z) ? r : l, abs(t.z) < abs(b.z) ? t : b));
       float spin = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))) * 6.2832, size = min(.22, reach / (z * lens.y * 2.)), sum = 0.;
       for (int i = 0; i < 11; i++) { float a = (float(i) + .5) / 11., g = a * 6.2832 * 3. + spin; vec3 v = at(u + vec2(cos(g) * lens.y / lens.x, sin(g)) * a * size) - c; float vv = dot(v, v), vn = dot(v, n), f = max(reach * reach - vv, 0.); sum += f * f * f * max((vn - .012 - z * .0016) / (.02 + vv), 0.); }
-      float k = reach * reach; gl_FragColor = vec4(mix(pow(max(0., 1. - sum * 5. * .62 / (k * k * k * 11.) * reach), 1.35), 1., smoothstep(limit * .6, limit, z)), z / 64., 0., 1.); }`,
+      float k = reach * reach; gl_FragColor = vec4(mix(pow(max(.42, 1. - sum * 5. * .62 / (k * k * k * 11.) * reach), 1.35), 1., smoothstep(limit * .6, limit, z)), z / 64., 0., 1.); }`,
     { depth: val(), px: val(new THREE.Vector2()), lens: val(new THREE.Vector2()), near: val(.1), far: val(50), reach: val(.9), limit: val(44) });
   const softMat = pass(`varying vec2 u; uniform sampler2D map; uniform vec2 dir; void main() { vec2 c = texture2D(map, u).rg; float s = c.r * .2, w = .2; for (int i = -3; i <= 3; i++) { if (i == 0) continue; vec2 q = texture2D(map, u + dir * float(i)).rg; float k = exp(-float(i * i) / 7.) * .2 * max(0., 1. - abs(q.g - c.g) * 64. / (.05 + c.g * 64. * .03)); s += q.r * k; w += k; } gl_FragColor = vec4(s / w, c.g, 0., 1.); }`, { map: val(), dir: val(new THREE.Vector2()) });
   /* glow: smaller and smaller copies, then added back together */
