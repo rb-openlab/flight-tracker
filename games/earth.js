@@ -83,14 +83,18 @@ async function rimmed(x, y) {
   const W = 128 + PAD * 2, out = new Float32Array(W * W), X0 = x * 128 - PAD, Y0 = y * 128 - PAD, near = new Map(); for (const Y of [Y0, Y0 + W - 1]) for (const X of [X0, X0 + W - 1]) { const a = X >> 8, b = Y >> 8; near.set(a + '/' + b, heightTile(13, a, b)); } await Promise.all([...near.values()].map(h => h.ready)); const home = near.get((x >> 1) + '/' + (y >> 1));
   for (let j = 0; j < W; j++) for (let i = 0; i < W; i++) { const X = X0 + i, Y = Y0 + j, h = near.get((X >> 8) + '/' + (Y >> 8)); if (h?.raw) out[j * W + i] = h.raw[(Y & 255) * 256 + (X & 255)]; else if (home?.raw) { const hx = x >> 1 << 8, hy = y >> 1 << 8; out[j * W + i] = home.raw[clamp(Y - hy, 0, 255) * 256 + clamp(X - hx, 0, 255)]; } } return home?.raw ? out : null;
 }
+let onMended = null; const forget = (x, y) => { for (let k = 0; k < 4; k++) seas.delete(`${x * 2 + (k & 1)}/${y * 2 + (k >> 1)}`); };      /* what was worked out from a stand-in is worked out again */
 let known = 0;      /* how many pieces of the height map have come in */
 function heightTile(z, x, y) {
   const key = `${z}/${x}/${y}`; let h = heights.get(key);
   if (!h) {
-    h = { data: null }; heights.set(key, h);
-    h.ready = image(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }).then(bmp => {
-      decoder.drawImage(bmp, 0, 0); const px = decoder.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536); for (let i = 0; i < 65536; i++) out[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; if (z < 13) despike(out, z); h.data = out; if (z === 13) h.raw = out.slice(); known++; seas.forEach(m => { lay(h, z, x, y, m); calm(h, z, x, y, m); });
-    }).catch(() => { h.data = new Float32Array(65536); });
+    h = { data: null }; heights.set(key, h); const get = () => image(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${key}.png`, { colorSpaceConversion: 'none', premultiplyAlpha: 'none' });
+    const take = bmp => { decoder.drawImage(bmp, 0, 0); bmp.close?.(); const px = decoder.getImageData(0, 0, 256, 256).data, out = new Float32Array(65536); for (let i = 0; i < 65536; i++) out[i] = px[i * 4] * 256 + px[i * 4 + 1] + px[i * 4 + 2] / 256 - 32768; if (z < 13) despike(out, z); use(out); };
+    const use = out => { h.data = out; h.laid = null; if (z === 13) h.raw = out.slice(); known++; seas.forEach(m => { lay(h, z, x, y, m); calm(h, z, x, y, m); }); };
+    /* a refused piece is asked for again. Until it comes, the coarser piece above it stands in: land that is missing must never lie at sea level, with its houses in the air. The real one is still fetched, and the ground is then built again */
+    const tryFor = async n => { for (let i = 0; ; i++) try { return await get(); } catch (err) { if (i >= n || /^404/.test(err.message)) throw err; await new Promise(ok => setTimeout(ok, 350 * 2.6 ** i * (.7 + Math.random() * .6))); } };
+    const again = n => setTimeout(() => { if (heights.get(key) !== h) return; get().then(bmp => { h.rough = false; if (z === 13) forget(x, y); take(bmp); onMended?.(z, x, y); }, () => again(n + 1)); }, Math.min(60000, 5000 * 1.7 ** n));
+    h.ready = tryFor(3).then(take).catch(async err => { const up = z > 0 ? heightTile(z - 1, x >> 1, y >> 1) : null; await up?.ready; const out = new Float32Array(65536); if (up?.data) for (let j = 0, i3 = 0; j < 256; j++) for (let i = 0; i < 256; i++) out[i3++] = sample(up.data, (x & 1) * .5 + (i + .5) / 512, (y & 1) * .5 + (j + .5) / 512); use(out); if (/^404/.test(err.message)) return; h.rough = true; again(0); });
     if (heights.size > 300) heights.delete(heights.keys().next().value);
   }
   return h;
@@ -182,7 +186,10 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
         }
         tar *= 1. - .38 * gutter * (.6 + .6 * rough); if (fine > .01) { vec2 k = g / 17., i = floor(k), o = (fract(k) - .5) * 17. - (vec2(hash2(i + 5.), hash2(i + 9.)) - .5) * 12.; float l = length(o), on = step(.35, hash2(i)) * fine * smoothstep(.36, .35, l); vec2 t = abs(fract(o / .07) - .5); tar = mix(tar, vec3(.17, .165, .16) * (.7 + .6 * step(.26, min(t.x, t.y))) * (1. - .5 * smoothstep(.28, .31, l) * smoothstep(.34, .32, l)), on); }      // iron covers
         stone = mix(stone, vec3(.58, .57, .55) * (.86 + .2 * speck) * (1. - .4 * smoothstep(.47, .49, abs(fract((g.x + g.y) / 1.1) - .5))), kerbLine * .85 * close); tar = mix(tar, vec3(.44, .435, .42) * (.8 + .2 * speck), kerbLine * .75 * close);
-        float cover = smoothstep(4500., 1200., m) * known, yard = town * (1. - max(max(street, pave), max(green, max(wet, sand)))); if (yard > .02) { vec3 floor_ = vec3(.40, .395, .385) * (.88 + .2 * rough) * (1. - .20 * smoothstep(.55, .75, noise(g / 3.1))); if (skinNear > .01) { laid(g, 7., 3.1, tint, shape); floor_ = mix(floor_, vec3(.42, .415, .40) * tint * (.88 + .2 * rough), skinNear); bump += shape * yard * .6; } floor_ *= 1. - .30 * smoothstep(.50, .78, noise(g / 2.7 + 70.)) * close; land = mix(land, floor_, yard * cover * .94); } land = mix(land, lawn, green * cover * .8); land = mix(land, beach, sand * cover * .75); land = mix(land, stone, pave * cover * .92); land = mix(land, tar, street * cover * .94);
+        float cover = smoothstep(4500., 1200., m) * known, yard = town * (1. - max(max(street, pave), max(green, max(wet, sand)))); if (yard > .02) { /* squares and yards are laid with small blocks of stone in broad fields, with a lighter band between two fields */
+          vec2 k_ = g / vec2(.24, .12); k_.x += step(1., mod(k_.y, 2.)) * .5; vec2 id_ = floor(k_), e_ = abs(fract(k_) - .5), fld = abs(fract(g / 5.04) - .5) * 5.04; float near_ = 1. - smoothstep(9., 34., m), band = smoothstep(2.29, 2.33, max(fld.x, fld.y)) * (1. - smoothstep(60., 220., m)), gap = max(smoothstep(.43, .49, e_.x), smoothstep(.37, .48, e_.y)) * (1. - smoothstep(6., 22., m)); float one_ = hash2(id_), slab_ = hash2(floor(g / 5.04));
+          vec3 floor_ = mix(vec3(.43, .42, .405), vec3(.47, .445, .41), slab_) * (.92 + .13 * rough) * (1. + (one_ - .5) * .30 * near_) * (1. - .38 * gap); floor_ = mix(floor_, vec3(.57, .555, .525) * (.92 + .13 * rough) * (1. + (hash2(floor(g / .42)) - .5) * .14 * near_), band * .8); if (skinNear > .01) { laid(g, 1., 1.7, tint, shape); floor_ *= mix(vec3(1.), tint, skinNear * .8); bump += shape * yard * .8; bump.xy += (vec2(hash2(id_ + 3.), hash2(id_ + 9.)) - .5) * .5 * near_ * yard; }
+          floor_ *= 1. - .12 * smoothstep(.55, .85, noise(g / 5.3 + 70.)) * close; land = mix(land, floor_, yard * cover * .94); } land = mix(land, lawn, green * cover * .8); land = mix(land, beach, sand * cover * .75); land = mix(land, stone, pave * cover * .92); land = mix(land, tar, street * cover * .94);
         water = mix(water, wet, known); deep *= 1. - known * (1. - wet);
       }
       float bare = (1. - max(max(street, pave), max(water, sand))) * (1. - town * (1. - green)); land *= 1. + close * bare * ((noise(g / 2.5) - .5) * .20 + (noise(g / 9.) - .5) * .22 + (noise(g / 31.) - .5) * .16) + bare * fine * (noise(g * 7.) - .5) * .35;
@@ -203,6 +210,9 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
       /* rain darkens stone and tar and leaves puddles; snow lies on what is flat, and less where people walk and drive */
       float hard = max(street, pave), soak = wetness * (1. - water) * (1. - smoothstep(4000., 14000., m)), pool = soak * hard * smoothstep(.54, .68, noise(g / 3.4) * .65 + noise(g / 1.1) * .35 + (wetness - .7) * .25); land *= mix(1., .60, soak * hard) * mix(1., .86, soak * (1. - hard)); land *= mix(1., .58, pool);
       float white = snowy * (1. - water) * smoothstep(.30, .16, lean_ + (wild_ - .5) * .22 + (cleft - .3) * .06) * (1. - .35 * rock) * (1. - smoothstep(20., 70., dist)) * (1. - .62 * street * (.7 + .5 * noise(g / 1.3))) * (1. - .35 * pave); white = smoothstep(.12, .6, white * (.65 + .7 * noise(g / 2.1))); land = mix(land, vec3(.86, .89, .94) * (.93 + .1 * noise(g * 3.)), white * min(1., snowy * 1.6));
+      /* fresh snow is never flat: the wind leaves low drifts and small ridges across its way, and single grains flash in the sun */
+      if (white > .05 && m < 220.) { float on_ = white * min(1., snowy * 1.6), wide_ = 1. - smoothstep(70., 220., m), small_ = 1. - smoothstep(10., 38., m); vec2 w_ = vec2(dot(g, vec2(.86, .51)), dot(g, vec2(-.51, .86))), d1 = w_ / vec2(2.6, 6.2), d2 = w_ / vec2(.34, 1.7) + noise(g / 1.9) * 1.6; float h1 = noise(d1), h2 = noise(d2); vec2 tilt_ = vec2(h1 - noise(d1 + vec2(.09, 0.)), h1 - noise(d1 + vec2(0., .09))) * 1.5 * wide_ + vec2(h2 - noise(d2 + vec2(.12, 0.)), h2 - noise(d2 + vec2(0., .12))) * .62 * small_; tilt_ = tilt_.x * vec2(.86, .51) + tilt_.y * vec2(-.51, .86);
+        face = normalize(face + (east * tilt_.x + cross(up, east) * tilt_.y) * on_); sunny = max(dot(face, sun), 0.) * lightly; land *= 1. - on_ * wide_ * .16 * smoothstep(.55, .25, h1) - on_ * small_ * .07 * smoothstep(.5, .2, h2); vec2 grain = floor(g / .012); if (m < 9.) land += on_ * lightly * step(.9972, hash2(grain + floor(dir.xz * 40.))) * (1. - smoothstep(4., 9., m)) * .5; }
       vec3 base = mix(pow(land, vec3(.80)) * 1.12, mix(vec3(.055, .16, .27) + land * .35, vec3(.07, .205, .34), deep), water), lit = daylight(base, face, up, s, sunny, (1. - corner * .55) * (1. - .45 * rock * cleft));
       vec3 ripple = up; float foam = 0.; if (water > 0.) {
         vec3 at_ = cameraPosition + dir * m, lean = vec3(0.); float foot = m * .0016 / max(abs(dot(dir, up)), .015), crest = 0., one = sqrt(chop / 3.) * (.55 + .9 * noise(g / 41.)), seenW = 0.; for (int i = 0; i < 6; i++) { float k = length(sea[i].xyz), near_ = 1. - smoothstep(.5, 1.6, k * foot), t = dot(at_, sea[i].xyz) + sea[i].w; t += .35 * sin(t); lean += sea[i].xyz / k * cos(t) * one * near_; crest += sin(t) / k * near_; seenW += near_ / k; }
@@ -251,6 +261,8 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const aim = (box, t, p) => { const k = 2 ** (14 - t.z) / p.span; box.set(k, (t.x * 2 ** (14 - t.z) - p.cx) / p.span + .5, (t.y * 2 ** (14 - t.z) - p.cy) / p.span + .5); };
   /* the shape is built as soon as the heights are here and borrows the picture of the tile above it, so one slow or refused picture never leaves a hole */
   const source = t => { for (let z = Math.min(14, t.z); z >= 2; z--) { const a = tiles.get(`${z}/${t.x >> (t.z - z)}/${t.y >> (t.z - z)}`); if (a?.tex) return a; } return null; }, needs = t => t.z <= 14 && !t.tex && !t.none && !t.asking && !(t.again > performance.now());
+  /* no picture at all yet because they are being refused: the shape is still built, in a plain colour, and gets its picture later */
+  const PLAINLY = { tex: flat(112, 116, 98), z: 0, x: 0, y: 0 }, refusedFor = t => { for (let z = Math.min(14, t.z); z >= 2; z--) if (tiles.get(`${z}/${t.x >> (t.z - z)}/${t.y >> (t.z - z)}`)?.tries) return true; return false; };
   const boxOf = (t, a) => { const k = t.z - a.z, s = 1 / 2 ** k; return new THREE.Vector4((t.x - (a.x << k)) * s, 1 - (t.y - (a.y << k) + 1) * s, s, s); };
   function picture(t) {
     running++; t.asking = image(`https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/${t.z}/${t.y}/${t.x}.jpg`, { imageOrientation: 'flipY' }).then(bmp => {
@@ -262,13 +274,13 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     }).finally(() => { running--; t.asking = null; });
   }
   function load(t, own = true) {
-    if (own && needs(t) && performance.now() > pause) picture(t); if (t.state) return; if (!source(t) && !t.asking) return;
+    if (own && needs(t) && performance.now() > pause) picture(t); if (t.state) return; if (!source(t) && !t.asking && !refusedFor(t)) return;
     t.state = 1; build(t);
   }
   function build(t) {
     running++; const hz = heightZoom(t.z), k = t.z - hz, ht = heightTile(hz, t.x >> k, t.y >> k);
-    Promise.all([source(t) ? null : t.asking, ht.ready]).then(() => {
-      const host = source(t); if (!host || tiles.get(t.key) !== t) { if (!t.mesh) t.state = 0; return; }
+    Promise.all([source(t) || refusedFor(t) ? null : t.asking, ht.ready]).then(() => {
+      const host = source(t) ?? (refusedFor(t) ? PLAINLY : null); if (!host || tiles.get(t.key) !== t) { if (!t.mesh) t.state = 0; return; }
       const count = (N + 1) ** 2 + rim.length, pos = new Float32Array(count * 3), up = new Float32Array(count * 3), h = new Float32Array(count), inv = 1 / 2 ** k, ox = (t.x - ((t.x >> k) << k)) * inv, oy = (t.y - ((t.y >> k) << k)) * inv, p = V();
       for (let j = 0, i3 = 0; j <= N; j++) { const lat = TILE_LAT(t.y + j / N, t.z); for (let i = 0; i <= N; i++, i3++) { const lon = t.w + (t.e - t.w) * i / N, raw = sample(ht.data, ox + i / N * inv, oy + j / N * inv), m = level(t.fields, lat, lon, Math.max(0, raw)); h[i3] = m > 0 ? m : Math.min(0, raw); p.copy(onGlobe(lat, lon)).multiplyScalar(R + m).sub(t.c); pos.set([p.x, p.y, p.z], i3 * 3); } }
       const a = V(), b = V(), at = i => p.fromArray(pos, i * 3), W = N + 1;
@@ -291,6 +303,8 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const key = `${m.x}/${m.y}`; if (seas.has(key)) return; seas.set(key, m); if (seas.size > 400) seas.delete(seas.keys().next().value); let changed = false; for (let z = 13; z >= 7; z--) { const k = 14 - z, h = heights.get(`${z}/${m.x >> k}/${m.y >> k}`); if (!h?.data) continue; if (lay(h, z, m.x >> k, m.y >> k, m)) changed = true; if (m.sea && calm(h, z, m.x >> k, m.y >> k, m)) changed = true; } if (!changed) return;
     for (const t of tiles.values()) { if (t.state !== 2 || t.z < 11) continue; const k = t.z - 14; if (k >= 0 ? t.x >> k !== m.x || t.y >> k !== m.y : m.x >> -k !== t.x || m.y >> -k !== t.y) continue; t.stale = true; }
   }
+  onMended = (z, x, y) => { for (const t of tiles.values()) { if (t.state !== 2) continue; const hz = heightZoom(t.z), k = t.z - hz; if (hz >= z && t.x >> k + hz - z === x && t.y >> k + hz - z === y) t.stale = true; } if (z === 13) for (const c of cities.values()) if (c.x >> 1 === x && c.y >> 1 === y) c.stale = true; };
+  let lies = null; const lying = c => { if (!lies) return true; for (let z = 14; z >= 10; z--) if (lies.has(`${z}/${c.x >> 14 - z}/${c.y >> 14 - z}`)) return true; return false; };      /* while land is still loading: no far houses where there is no hill under them yet */
   const frustum = new THREE.Frustum(), sphere = new THREE.Sphere(), shown = [], WHOLE = [0, 0, 0, 0], lastTurn = new THREE.Quaternion(); let held = 0, again = false, settled = false, nearby = false, underfoot = false, budget = 0;
   /* every frame: free places go to the next pieces of land. During play only a few at a time, so that no frame is late */
   function fetchMore() { for (let left = nearby ? 3 : 10; left > 0 && running < 10 && wanted.length; left--) { const [, t, own] = wanted.shift(); load(t, own); } }
@@ -300,7 +314,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     const visible = t => { const d = eye.distanceTo(t.mid) - t.r; if (d > reach) return false; if (d < everyWay) return true; sphere.center.copy(t.mid).sub(origin); sphere.radius = t.r; return frustum.intersectsSphere(sphere); };
     const visit = (z, x, y) => {
       const t = tileInfo(z, x, y); if (!visible(t)) return true; t.used = frame; const gap = eye.distanceTo(t.mid) - Math.min(t.r, t.width) * .7, close = Math.max(20, gap), split = z < FINE && budget < 460 && (t.width / close > detail || (z < 14 && t.fields.length && close < 24000));
-      const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now())) || (own && needs(t))) wanted.push([z + (z > 5 ? close / 400000 : 0) + (z > 9 && close > 1200 ? 3 : 0) + (own ? 0 : 1.5), t, own]);      /* the land at your feet comes before the hills */
+      const own = !split || z < 4 || z % 2 === 0; if ((t.state === 0 && !(t.wait > performance.now()) ) || (own && needs(t) && performance.now() > pause)) wanted.push([z + (z > 5 ? close / 400000 : 0) + (z > 9 && close > 1200 ? 3 : 0) + (own ? 0 : 1.5), t, own]);      /* the land at your feet comes before the hills */
       if (split) { budget++; const mark = shown.length, done = [0, 0, 0, 0]; for (let k = 0; k < 4; k++) { const from = shown.length; done[k] = visit(z + 1, x * 2 + (k & 1), y * 2 + (k >> 1)) ? 1 : 0; if (!done[k]) shown.length = from; } if (done.every(Boolean)) return true; whole = false; if (t.state !== 2) { shown.length = mark; return false; } t.cut = done; shown.push(t); return true; }
       else if (t.state !== 2) { if (t.state !== 3) miss(gap); return false; }
       if (t.z <= 14 && !t.tex && !t.none) miss(gap); t.cut = WHOLE; shown.push(t); if (!t.nightKey && S.sun.value.dot(t.c) < .3 * R) nightFor(t); return true;
@@ -311,6 +325,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
     if (held < 20 && shown.some(t => (t.stale || t.mending) && !t.mesh.visible)) { held++; again = true; } else { held = 0; again = false; tiles.forEach(t => { if (t.mesh) t.mesh.visible = false; }); shown.forEach(t => { t.mesh.visible = true; t.uniforms.gone.value.set(...t.cut); }); }
     wanted.sort((a, b) => a[0] - b[0]); fetchMore();
     if (tiles.size > 1000) [...tiles.values()].filter(t => t.z > 3 && t.state !== 1 && !t.asking && frame - t.used > 30).sort((a, b) => a.used - b.used).slice(0, 300).forEach(t => { if (tiles.has(t.key)) drop(t); });
+    lies = whole ? null : new Set(shown.filter(t => t.z >= 10).map(t => t.z > 14 ? `14/${t.x >> t.z - 14}/${t.y >> t.z - 14}` : t.key));
     settled = whole; underfoot = feet; nearby = round_;                             // nearby: the land within 2.5 km is complete, whatever is still loading at the horizon
   }
 
@@ -436,7 +451,7 @@ export function createEarth({ canvas, airports = {}, spans = [700, 6000], onProb
   const dropCity = key => { const c = cities.get(key); if (c?.group) clear(c); worker.postMessage({ drop: key }); cities.delete(key); };
   let reachCity = small ? 1900 : 3000;
   function chooseCities(lat, lon, agl) {
-    cities.forEach(c => { if (c.group) c.group.visible = agl < 9000; }); if (agl > 4500) { citySettled = cityNear = true; if (agl > 30000) [...cities.keys()].forEach(dropCity); return; }
+    { const X_ = tileX(lon, 14), Y_ = tileY(lat, 14); cities.forEach(c => { if (c.group) c.group.visible = agl < 9000 && (Math.hypot(c.x + .5 - X_, c.y + .5 - Y_) < .75 || lying(c)); }); } if (agl > 4500) { citySettled = cityNear = true; if (agl > 30000) [...cities.keys()].forEach(dropCity); return; }
     const X = tileX(lon, 14), Y = tileY(lat, 14), x = Math.floor(X), y = Math.floor(Y), size = metres(lat), reach = reachCity, need = [], k = Math.ceil(reach / size);
     for (let j = -k; j <= k; j++) for (let i = -k; i <= k; i++) { const d = Math.hypot((clamp(X, x + i, x + i + 1) - X) * size, (clamp(Y, y + j, y + j + 1) - Y) * size); if (d < reach) need.push([d, x + i, y + j]); }
     need.sort((a, b) => a[0] - b[0]); citySettled = true; let round_ = true;
