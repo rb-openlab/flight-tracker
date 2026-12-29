@@ -64,7 +64,7 @@ export function createGarage(E, { p, cam, keys, stick, sound, toast, left, other
     car.lat += north(D.n); car.lon += east(D.e, car.lat); D.e = D.n = 0; collide(dt); show(); const u = D.spec; car.body.lights(E.info().day < .5 || E.uniforms.fog.value > 2 || E.air.rain > .5 ? 1 : 0, D.gear > 0 ? D.brake : 0, D.gear < 0 ? 1 : 0);
     if (E.info().day < .5) { const f = pointOf(0, .62, car.body.front - .1), to = pointOf(0, .62, car.body.front + 1).sub(f).normalize(); E.beam = { at: f, to, power: 1 }; } else E.beam = null;
     if (water >= 3) { stuck += dt; D.ve *= 1 - dt * 1.6; D.vn *= 1 - dt * 1.6; if (stuck > 2.5) { stuck = 0; const o = lane(car.lat, car.lon, { reach: 900 }); if (o) { place(o.lat, o.lon, o.dir); toast('The car was in the water. It is back on the road'); } } } else stuck = 0;
-    p.lat = car.lat; p.lon = car.lon; p.h = p.ground = D.z - u.h; p.face = (D.yaw / rad + 360) % 360; p.speed = D.speed; p.floor = true; p.swim = false; sound.car({ rpm: D.rpm, throttle: D.throttle, speed: D.speed, slide: D.air ? 0 : D.slide, cylinders: u.kw > 200 ? 8 : u.kw > 160 ? 6 : 4, inside: view === 1, wet: E.uniforms.wetness.value });
+    p.lat = car.lat; p.lon = car.lon; p.h = p.ground = D.z - u.h; p.face = (D.yaw / rad + 360) % 360; p.speed = D.speed; p.floor = true; p.swim = false; sound.car({ rpm: D.rpm, throttle: D.throttle, speed: D.speed, slide: D.air ? 0 : D.slide, cylinders: u.electric ? 0 : u.cyl ?? (u.kw > 200 ? 8 : u.kw > 160 ? 6 : 4), inside: view === 1, wet: E.uniforms.wetness.value });
   }
   /* the camera: behind the car, or where the driver's eyes are */
   const back = V(); let dist = 6;
