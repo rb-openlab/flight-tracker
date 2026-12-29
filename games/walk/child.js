@@ -33,7 +33,7 @@ export function createChild(c) {
   }
   function actor(k, look, at, role) {
     const a = { id: k.id, who: null, k, role, lat: at.lat, lon: at.lon, face: at.face ?? p.face, v: 0, speed: 0, dodge: 0, body: null, still: 'idle', late: 0 }; actors.set(k.id, a);
-    c.soon(createPerson(look, { lite: E.small })).then(b => { if (actors.get(k.id) !== a) { b.dispose(); return; } a.body = b; a.sense = giveBody(E, b, E.groundAt); E.scene.add(b.root); }).catch(e => { console.warn('Family', e.message); if (actors.get(k.id) === a) actors.delete(k.id); }); return a;
+    c.soon(createPerson(look, { lite: E.small, fine: true })).then(b => { if (actors.get(k.id) !== a) { b.dispose(); return; } a.body = b; a.sense = giveBody(E, b, E.groundAt); E.scene.add(b.root); }).catch(e => { console.warn('Family', e.message); if (actors.get(k.id) === a) actors.delete(k.id); }); return a;
   }
   /* grown-ups of your own you can talk to, once you can talk */
   const talkers = () => eyes() ? [] : [...actors.values()].filter(a => { if (a.role !== 'carer' || !a.body || !set.folk[a.id]) return false; a.who ??= { spec: set.folk[a.id].spec, look: set.folk[a.id].look }; a.far = distance(a, p); return true; });

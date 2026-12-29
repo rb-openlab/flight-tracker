@@ -1,6 +1,6 @@
 /* People. Bodies, faces, clothes and movements come from the Microsoft Rocketbox avatars (MIT licence), packed small: one file for each person, one for all movements.
    Skin, hair, top, trousers and shoes can each be given another colour; the photographed cloth, its folds and its seams stay. */
-import * as THREE from 'three'; import { read, aged, joined, greyAt, youthAt, linesAt } from './ages.js';
+import * as THREE from 'three'; import { read, aged, joined, rounded, greyAt, youthAt, linesAt } from './ages.js';
 import * as G from './graphics.js';
 import { clamp } from './geo.js';
 const BASE = new URL('./people/', import.meta.url).href;
@@ -77,9 +77,10 @@ const ages = new Map(), shapes = new Map(), ageOf = id => once(ages, id, async (
 const linesOf = s => once(ages, 'lines-' + s, async () => { const t = await new THREE.TextureLoader().loadAsync(`${BASE}ages/lines-${s}.webp`); t.flipY = false; t.anisotropy = 4; return t; });
 /* a shape leaves the graphics card when nobody wears it any more */
 const freed = s => { if (s.made && s.gone && s.users < 1) s.g.dispose(); };
-async function shaped(l, lite) {
-  if (l.years == null || l.years >= 21 && l.years <= 30) return file(l.person, lite); const y = Math.round(Math.min(95, l.years) * 4) / 4, kid = y < 16 && l.kid ? l.kid : '', key = [l.person, kid, y, lite].join(); return once(shapes, key, async () => {
-    const [f, a, k, ka] = await Promise.all([file(l.person, lite), ageOf(l.person), kid && file(kid, lite), kid && ageOf(kid)]), me = aged(f, a, y), out = kid ? joined(me, aged(k, ka, y)) : y > 34 ? { ...me, lined: await linesOf(sexOf(l.person)) } : me; if (shapes.size > 24) { const [old, s] = shapes.entries().next().value; shapes.delete(old); s.then(o => { o.gone = true; freed(o); }, () => {}); } out.made = out.g !== f.g; out.users = 0; return out; });
+async function shaped(l, lite, fine) {
+  const y = l.years == null || l.years >= 21 && l.years <= 30 ? null : Math.round(Math.min(95, l.years) * 4) / 4; if (y == null && !fine) return file(l.person, lite); const kid = y != null && y < 16 && l.kid ? l.kid : '', key = [l.person, kid, y, lite, fine].join(); return once(shapes, key, async () => {
+    const f = await file(l.person, lite); let out = f; if (y != null) { const [a, k, ka] = await Promise.all([ageOf(l.person), kid && file(kid, lite), kid && ageOf(kid)]); out = aged(f, a, y); if (kid) out = joined(out, aged(k, ka, y)); else if (y > 34) out = { ...out, lined: await linesOf(sexOf(l.person)) }; }
+    if (fine) out = { ...out, g: rounded(out.g) }; if (shapes.size > 24) { const [old, s] = shapes.entries().next().value; shapes.delete(old); s.then(o => { o.gone = true; freed(o); }, () => {}); } if (out !== f) Object.assign(out, { made: out.g !== f.g, users: 0, gone: false }); return out; });
 }
 
 /* the cloth keeps its light and dark, and gets another colour; the skin keeps its blush and freckles */
@@ -128,9 +129,9 @@ function material(kind, f, dyes) {
 }
 const GREY = new THREE.Color('#8e8f93'), WHITE = new THREE.Color('#c6c6c9'), CALM = { idle: 1, idle2: 1, phone: 1, sit: 1 }, TURN = new THREE.Quaternion(), SPIN = new THREE.Euler();
 
-/* one person, standing on their own feet, facing +Z. look: an id from PEOPLE, or a chosen look */
-export async function createPerson(look, { lite = false } = {}) {
-  const l0 = typeof look === 'string' ? { person: look, build: 1 } : look, [f, all] = await Promise.all([shaped(l0, lite), clips()]), h = f.h, sex = sexOf(l0.person), C = all[sex], root = new THREE.Group(), body = new THREE.Group(), rig = new THREE.Group(); root.add(body); root.userData.live = true; body.add(rig); rig.scale.setScalar(.01);
+/* one person, standing on their own feet, facing +Z. look: an id from PEOPLE, or a chosen look; fine: rounder skin and clothes, for those who are always close by */
+export async function createPerson(look, { lite = false, fine = false } = {}) {
+  const l0 = typeof look === 'string' ? { person: look, build: 1 } : look, [f, all] = await Promise.all([shaped(l0, lite, fine && !lite), clips()]), h = f.h, sex = sexOf(l0.person), C = all[sex], root = new THREE.Group(), body = new THREE.Group(), rig = new THREE.Group(); root.add(body); root.userData.live = true; body.add(rig); rig.scale.setScalar(.01);
   const bones = h.bones.map(b => { const o = new THREE.Bone(); o.name = b[0]; o.position.set(b[2], b[3], b[4]); o.quaternion.set(b[5], b[6], b[7], b[8]); if (b.length > 9) o.scale.set(b[9], b[10], b[11]); return o; }); h.bones.forEach((b, i) => (b[1] < 0 ? rig : bones[b[1]]).add(bones[i])); rig.children.forEach(o => { if (o.isBone) o.visible = false; });   /* bones still move, but no drawing pass walks through them */ const bone = n => bones.find(b => b.name === 'Bip01_' + n), B = {}; for (const n of ['Head', 'Neck', 'Spine1', 'LEye', 'REye', 'LEyeBlinkTop', 'REyeBlinkTop', 'LEyeBlinkBottom', 'REyeBlinkBottom', 'LMouthCorner', 'RMouthCorner']) B[n] = bone(n);
   const ref = h.ref, dye = { toA: { value: new THREE.Vector4() }, toB: { value: new THREE.Vector4() }, shoes: { value: new THREE.Vector4() }, hair: { value: new THREE.Vector4() }, toSkin: { value: new THREE.Vector4() }, toHand: { value: new THREE.Vector4() } }, soak = { value: new THREE.Vector2() }, young = l0.years == null ? 0 : youthAt(l0.years), common = { soak, youth: { value: young }, lines: { value: f.lined ? linesAt(l0.years) : 0 }, silver: { value: f.lined && !HATTED.has(l0.person) ? greyAt(l0.years) : 0 }, lineMap: { value: f.lined ?? null }, partMap: { value: f.mask }, toA: dye.toA, toB: dye.toB, toSkin: dye.toSkin, wasA: { value: lin(ref.top) }, wasB: { value: lin(ref.bottom) } };
   /* one face was measured in the shade of its beard: then the hands tell the colour */ const sum = c => c[0] + c[1] + c[2], face = sum(ref.skin) < sum(ref.hand) * .6 ? ref.hand : ref.skin;
