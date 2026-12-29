@@ -2,6 +2,7 @@
    Ground: Sentinel-2 imagery draped over real terrain. Low down: buildings, roads and runways.
    Sky, light and Moon follow the real positions of the Sun and Moon at the moment shown. */
 import * as THREE from 'three';
+import { createClouds, createGlare } from './games/clouds-from-space.js';
 const R = 6371, rad = Math.PI / 180, clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
@@ -211,7 +212,10 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
   const groundVertex = `attribute float h; attribute vec3 lay; varying vec2 u; varying vec3 up, n, view; varying float height; uniform vec3 centre;
     void main() { u = uv; height = h; up = normalize(centre + position); n = lay; vec4 p = modelViewMatrix * vec4(position, 1.); view = p.xyz; gl_Position = projectionMatrix * p; }`;
   const groundFragment = LIGHT + /* glsl */`
-    varying vec2 u; varying vec3 up, n, view; varying float height; uniform sampler2D map, night; uniform vec4 nightBox; uniform float width; uniform mat3 toWorld;
+    varying vec2 u; varying vec3 up, n, view; varying float height; uniform sampler2D map, night, cloudMap; uniform vec4 nightBox; uniform float width, cloudOn; uniform mat3 toWorld;
+    float cloudAt(vec3 q) { q = normalize(q); return texture2D(cloudMap, vec2(atan(-q.z, q.x) / 6.2831853 + .5, asin(clamp(q.y, -1., 1.)) / 3.1415927 + .5)).r; }
+    /* light thrown back by a sea full of small waves: every wave is a little mirror, and the wind decides how far they lean */
+    float glitter(vec3 eye, vec3 lamp, vec3 up, float wind) { vec3 h = normalize(lamp - eye); float c = max(dot(h, up), .05), lean = (1. - c * c) / (c * c), rough = .003 + .00512 * wind; return exp(-lean / rough) / (c * c * c * c) * (.02 + .98 * pow(1. - max(dot(h, lamp), 0.), 5.)) * .04 / (rough * max(dot(up, -eye), .12)); }
     void main() {
       float dist = length(view); vec3 dir = toWorld * (view / dist), land = texture2D(map, u).rgb;
       float close = 1. - smoothstep(.4, 5., dist);
@@ -221,20 +225,27 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
       vec3 face = normalize(mix(n, up, water)); float sunny = max(dot(face, sun), 0.);
       vec3 base = mix(pow(land, vec3(.80)) * 1.12, mix(vec3(.055, .16, .27) + land * .35, vec3(.07, .205, .34), deep), water);
       vec3 lit = base * (vec3(.42, .47, .55) + vec3(1., .95, .86) * mix(vec3(1., .72, .5), vec3(1.), smoothstep(0., .3, s)) * (.25 + .85 * sqrt(sunny)) * smoothstep(-.05, .15, s));
-      lit = 1.32 * lit / (1. + .42 * lit);
+      lit = 1.32 * lit / (1. + .42 * lit); lit = mix(lit, lit / (1. + .30 * dot(lit, vec3(.3, .5, .2))) * vec3(.97, .99, 1.02), smoothstep(200., 3000., high));
       vec3 mirror = reflect(dir, up);
-      lit += water * (vec3(1., .86, .66) * (pow(max(dot(mirror, sun), 0.), 90.) * .9 + pow(max(dot(mirror, sun), 0.), 12.) * .16) + horizonLight(s, .4) * pow(1. - max(dot(-dir, up), 0.), 5.) * .4);
+      float wind = 3. + 7. * noise(up.xy * 9. + up.z * 7.); lit += water * (mix(vec3(1., .62, .34), vec3(1., .94, .82), smoothstep(0., .35, s)) * min(1.6, glitter(dir, sun, up, wind) * 9.) * smoothstep(-.02, .06, s) + horizonLight(s, .4) * pow(1. - max(dot(-dir, up), 0.), 5.) * .4);
       float glow = smoothstep(.20, .92, dot(texture2D(night, nightBox.xy + u * nightBox.zw).rgb, vec3(.4, .4, .2))), m = moonOn(up);
       vec3 black = base * (vec3(.10, .135, .25) + vec3(.26, .32, .46) * m * (.4 + .6 * max(dot(face, moon), 0.))) + vec3(.012, .019, .055);
-      black += water * vec3(.55, .62, .75) * pow(max(dot(mirror, moon), 0.), 60.) * m * .6;
+      black += water * vec3(.55, .62, .75) * min(.5, glitter(dir, moon, up, wind) * 1.6) * m;
       float low = 1. - smoothstep(1., 9., high); glow *= mix(1., .16 + .3 * smoothstep(4., 40., dist), low);     // near the ground, lamps and windows take over
       float middle = smoothstep(1., 5., high) * (1. - smoothstep(250., 1800., high));                          // the light map is coarse up close: let streets and fields in the photo shape it
       glow *= mix(1., .10 + .62 * smoothstep(.16, .58, dot(land, vec3(.34, .33, .33))), middle); glow *= 1. - .8 * water * middle;
       float street = mix(1., .35 + 1.1 * smoothstep(.55, .9, noise(u * width * 14.)), close * .8);
       black += (vec3(1., .66, .32) * glow * 1.15 + vec3(1., .9, .7) * glow * glow * .6) * mix(1., .62, smoothstep(300., 2500., high)) * street * mix(1., .4, close);
+      if (cloudOn > 0.) {
+        vec3 side = sun - up * s; float c0 = cloudAt(up), c1 = cloudAt(up + side * .0045), c2 = cloudAt(up + side * .0016), full = c0 * cloudOn;
+        lit *= 1. - .42 * c1 * cloudOn * (1. - c0);                                                            // the shadow they throw
+        vec3 tone = mix(vec3(1., .60, .40), vec3(1., .985, .96), smoothstep(-.02, .30, s)); float relief = clamp(.86 + (c0 - c2) * 1.5, .55, 1.12);
+        lit = mix(lit, (vec3(.30, .36, .46) + tone * .72 * smoothstep(-.06, .5, s) + tone * .12) * relief, full * .92);
+        black = mix(black, black * .30 + vec3(.030, .040, .085) + vec3(.16, .19, .27) * m * relief, full * .85);   // lamps shine through them only faintly
+      }
       gl_FragColor = vec4(air(mix(black, lit, day), up, dir, dist), 1.);
     }`;
-  const toWorld = { value: new THREE.Matrix3() }, common = { ...S, toWorld };
+  const toWorld = { value: new THREE.Matrix3() }, clouds = createClouds(renderer, S.sun), glare = createGlare(renderer), common = { ...S, toWorld, cloudMap: clouds.map, cloudOn: clouds.on };
   const under = new THREE.Mesh(new THREE.SphereGeometry(R - 14, 128, 64), new THREE.ShaderMaterial({ uniforms: { ...common, map: { value: ocean }, night: { value: dark }, nightBox: { value: new THREE.Vector4(0, 0, 0, 0) }, width: { value: 1 }, centre: { value: V(0, 0, 0) } },
     vertexShader: groundVertex.replace('attribute float h; attribute vec3 lay;', 'const float h = 0.;').replace('n = lay;', 'n = up;'), fragmentShader: groundFragment }));
   world.add(under);
@@ -810,7 +821,7 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
     camera.near = clamp(clear * .18, .004, 2500); camera.far = Math.sqrt(eye.lengthSq() - R * R) + 700; camera.updateProjectionMatrix(); camera.updateMatrixWorld(); viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     S.cam.value.copy(eye).divideScalar(R); S.high.value = high; toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon.at).multiplyScalar(60.3).sub(S.cam.value).normalize();
     if (now - lastChoice > 120 || eye.distanceTo(lastEye) > clear * .3) { lastChoice = now; lastEye.copy(eye); chooseTiles(); chooseCities(n, clear); }
-    if (!revealed && (settled || (shown.length > 3 && now - opened > 6000))) { revealed = now; onReveal(); }
+    clouds.tick(now, high, !!revealed); if (!revealed && (settled || (shown.length > 3 && now - opened > 6000))) { revealed = now; onReveal(); }
 
     if (view.sky !== traffic.list) { setTraffic(view.sky); g.hot = -1; } if (view.lit !== traffic.lit) lightUp(view.lit);
     if (traffic.n && (g.dist < 3000 || now - traffic.at > 1000 || !traffic.at)) { traffic.at = now; moveTraffic(focus); }
@@ -819,7 +830,7 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
     if (view.places.length && now - g.named > 250) { g.named = now; choosePlaces(view.places, left, view.avoid()); } for (const p of named) p.spot = screenOf(p.place.at.x, p.place.at.y, p.place.at.z);
     planesMat.uniforms.size.value = (8 + 16 * smooth(Math.log(fit * .8), Math.log(500), Math.log(g.dist))) * 1.42 * renderer.getPixelRatio(); planesMat.uniforms.aspect.value = W / H; planesMat.uniforms.eyeAt.value.copy(S.cam.value);
     guideCam.copy(camera, false); guideCam.near = .03; guideCam.updateProjectionMatrix(); guideCam.updateMatrixWorld();
-    renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); if (traffic.n) renderer.render(trafficScene, guideCam);
+    renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); glare.lay(now, W, H); if (traffic.n) renderer.render(trafficScene, guideCam);
     return info = { earth: true, light: false, wide: true, near: g.dist < fit * .75, dest: null, tip: spot && { at: spot, plane: traffic.list[g.hot] }, named, weather: weatherHere(n, g.dist), lat: g.lat, lon: g.lon, dist: g.dist, lean: g.lean, head: g.head, alt: high * 1000, agl: clear * 1000, revealed, settled, citySettled, tiles: shown.length, waiting: wanted.length + running, refused, buildings: [...cities.values()].reduce((q, c) => q + (c.buildings ?? 0), 0), planes: traffic.n };
   }
 
@@ -874,7 +885,7 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
     S.cam.value.copy(eye).divideScalar(R); S.high.value = high; toWorld.value.setFromMatrix4(camera.matrixWorld); skyMat.uniforms.moonDir.value.copy(heaven.moon.at).multiplyScalar(60.3).sub(S.cam.value).normalize();
 
     if (!close?.on && (now - lastChoice > 120 || eye.distanceTo(lastEye) > clear * .3)) { lastChoice = now; lastEye.copy(eye); chooseTiles(); chooseCities(slerp(up, up.clone().addScaledVector(ahead, .0003).normalize(), 1), blend < .5 ? pose.agl / 1000 : 99); }
-    if (!revealed && (settled || (shown.length > 3 && now - (view.since ?? now) > 9000))) { revealed = now; onReveal(); }
+    clouds.tick(now, high, !!revealed); if (!revealed && (settled || (shown.length > 3 && now - (view.since ?? now) > 9000))) { revealed = now; onReveal(); }
 
     /* plane */
     const t = calm ? 0 : now / 1000, steady = pose.ground ? 0 : 1;
@@ -915,7 +926,7 @@ export function createWorld({ canvas, closeCanvas, airports, app, calm, onReveal
 
     if (!hidden) {
       renderer.toneMapping = THREE.NoToneMapping; renderer.clear(); renderer.render(skyScene, camera); renderer.render(world, camera); renderer.render(guide, guideCam);
-      renderer.clearDepth(); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.render(hangar, planeCam);
+      renderer.clearDepth(); renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.render(hangar, planeCam); renderer.toneMapping = THREE.NoToneMapping; glare.lay(now, W, H);
     }
     if (close?.later) { close.draw(now, close.later); if (!close.on && close.settled()) stepIn(now, true); }
 
