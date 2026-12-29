@@ -2,6 +2,9 @@ The people and their movements in this folder come from the Microsoft Rocketbox 
 https://github.com/microsoft/Microsoft-Rocketbox
 Changed here: fewer triangles, smaller pictures, packed into one file each; clothes, hair and skin can be recoloured.
 
+The folder ages/ holds how each of them looks as a baby, a child and in old age. It was worked out from the age shapes of the
+MakeHuman project and from two of its old skins (http://www.makehumancommunity.org/), all released under CC0.
+
 MIT License
 
 Copyright (c) 2020 Microsoft

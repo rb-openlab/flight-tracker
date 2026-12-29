@@ -3,7 +3,7 @@
 import { born, taken, heir, createLife, COURSES, HOMES, ITEMS, ILLS, CRIMES } from '../lives/path.js';
 import { CAREERS, GROUPS } from '../lives/careers.js';
 import { movesFor, make, AIMS } from '../lives/moves.js';
-import { hash, dice, an } from '../lives/life.js'; import { kidLook, kinLook, tallAt } from '../people.js';
+import { hash, dice, an } from '../lives/life.js'; import { atAge, kinLook } from '../people.js';
 const DAY = 86400000, MONTH = 30.4375, clamp = (v, a = 0, b = 100) => Math.min(b, Math.max(a, v)), cap = s => s ? s[0].toUpperCase() + s.slice(1) : '';
 /* where people with this work are found, as kinds of places on the map */
 const AT = [[/nurse|doctor|surgeon|physio/, /hospital|clinic|doctors|dentist/], [/teacher|librarian/, /school|college|university|library|kindergarten/], [/cook|chef|waiter|barista|baker|bartender/, /restaurant|cafe|bakery|bar|pub|fast_food/], [/bank|accountant/, /bank|accountant|office/], [/police|detective/i, /police/], [/shop|sales/, /shop|supermarket|convenience|clothes|store/], [/hairdresser|tailor/, /hairdresser|tailor|clothes/], [/mechanic|driver/, /car_repair|fuel|bus|station/], [/actor|musician|director/, /theatre|cinema|music|arts/], [/pilot|astronaut/, /airport|aerodrome|station/], [/lawyer|civil|politic|minister|mayor/, /courthouse|townhall|government|office|lawyer/], [/trainer|football|fighter/, /sports|gym|fitness|stadium|pitch/], [/software|engineer|architect|journalist|founder|producer/, /office|company|it|coworking|newspaper/], [/restaurant/, /restaurant|cafe/]];
@@ -38,11 +38,11 @@ export function createPath(c) {
   }
   /* the calendar moves on by whole days, so that the time of day stays */
   function moved(days) { const d = Math.round(days); if (d) { set.ahead += d * DAY; c.jumped(); } for (const [n, mine] of folk().refresh(d, P())) { const t = mine ? `${n} died. The other half of the bed stays cold.` : `Your friend ${n} died.`; G.add('happy', mine ? -28 : -7); P().log.push([G.age, t]); news.push(t); } clockWas = c.clock(); dress(); c.hud(); c.keep(); }
-  const hairOf = a => a > 73 ? '#dcdcde' : a > 61 ? '#8e8f93' : ''; let hairWas = null; function dress() { if (!G) return; set.look.age = Math.max(19, Math.min(99, G.age)); const h = hairOf(G.age); if (h !== hairWas) { const first = hairWas === null; hairWas = h; if (!first) c.repaint(); } const b = shape(); if (b !== bodyWas) { const first = bodyWas === null; bodyWas = b; if (!first) c.grew(); } }
-  /* which body, and how tall: changes while you grow */
-  let bodyWas = null; const shape = () => !on() || G.age >= 18 ? 'grown' : P().m < 180 ? `child${Math.floor(P().m / 4)}` : `teen${Math.floor(P().m / 4)}`;
-  /* the look with the years on it */
-  const aged = look => { bodyWas = shape(); if (on() && G.age < 18) { hairWas = ''; const Q = P(), y = Q.m / 12, height = tallAt(y, Q.sex, look.height ?? 1.75); return y < 15 ? { ...kidLook(Q.spec.kind, Q.sex, dice(hash(Q.seed + '/look')), Q.veil ?? 0), height, build: 1 } : { ...look, height }; } const h = on() ? hairOf(G.age) : ''; hairWas = h; return h && !/^#(dcdcde|8e8f93)$/.test(look.hair) ? { ...look, hair: h } : look; };
+  function dress() { if (!G) return; set.look.age = Math.max(19, Math.min(99, G.age)); const b = shape(); if (b !== bodyWas) { const first = bodyWas === null; bodyWas = b; if (!first) c.grew(); } }
+  /* the body changes with the years: every three months while you grow, and every year once you are past thirty */
+  let bodyWas = null; const shape = () => !on() ? 'grown' : G.age < 18 ? `m${Math.floor(P().m / 3)}` : G.age > 20 && G.age < 31 ? 'grown' : `y${Math.floor(G.age)}`;
+  /* the look with the years on it: always the same person */
+  const aged = look => { bodyWas = shape(); if (!on()) return { ...look, years: look.age ?? 30 }; const Q = P(), y = G.age < 18 ? Q.m / 12 : G.age; return atAge(look, Q.sex, y, dice(hash(`${Q.seed}/look${Math.floor(y / 3)}`))); };
   function tick(dt) {
     if (!on() || P().dead) return; const now = c.clock(), d = now - clockWas; clockWas = now; if (d > 0 && d < 40 * DAY) P().part = (P().part ?? 0) + d; const N = set.needs, Q = P(); if (G.age >= 18) hunger(dt, N, Q);
     if ((slow += dt) < 1) return; slow = 0; if (Q.job && !Q.job.at) Q.job.at = placeFor(Q.job.n); if (Q.part > MONTH * DAY && !Q.ask) { Q.part -= MONTH * DAY; folk().bondsIn(Q); const r = G.pass(1); folk().refresh(0, Q); dress(); if (r.news.length) toast(r.news.at(-1), 6000); if (r.ask) call(); if (Q.dead) { end(); show(); } c.hud(); c.keep(); }
@@ -67,7 +67,7 @@ export function createPath(c) {
   function end() { const Q = P(); if (!Q?.dead || Q.over) return; Q.over = true; Q.last_ = { worth: Math.max(0, G.worth()), ribbon: G.ribbon(), title: Q.top ?? G.title() }; set.ribbons.push({ name: `${Q.first} ${Q.last}`, age: Q.dead.age, ribbon: Q.last_.ribbon, gen: Q.gen, kids: Q.kids.length, worth: Q.last_.worth }); if (set.ribbons.length > 60) set.ribbons.shift(); shown = true; c.keep(); }
   function goOn(i) {
     const Q = P(), k = Q.kids[i]; if (!k) return; const all = Q.last_.worth, part = Q.will === 'charity' ? .1 : Q.will === (k.id ?? k.first) ? 1 : Q.will && Q.will !== 'family' ? .1 : 1 / Q.kids.length, { P: N, age: a } = heir(Q, k, `${Q.seed}+${Q.gen}${i}`), H = nobody(), L = createLife(N, H); L.skip(Math.floor(a)); N.due = []; N.ask = null; N.record = 0; N.m = k.m; N.first = k.first; N.log = N.log.slice(-8); const K = set.folk[k.id], mum = folk().love(); if (mum) N.kin.unshift({ role: Q.sex === 'f' ? 'father' : 'mother', first: mum.first, last: Q.last, sex: mum.sex, d: Math.round(mum.age - a), alive: true, bond: 70, id: mum.id });
-    const got = Math.round(all * part * .85); set.path = N; set.coins = Math.round(H.coins + got); Object.assign(N.home, W.here()); N.log.push([Math.floor(a), `Your ${N.of.role} ${N.of.first} died. You were left ${coin(got)}.`]); c.wear(k.sex, K?.look ?? kinLook(Q.spec.kind, k.sex, a, dice(hash(k.id + '/face'))), k.first); load(); folk().heirs(N); said = ''; news = [`You are ${k.first} ${N.last}, ${Math.floor(a)}. ${got ? `You were left ${coin(got)}.` : 'There was nothing to leave but the name.'}`]; tab = 'now'; dress(); c.hud(); c.keep(); show();
+    const got = Math.round(all * part * .85); set.path = N; set.coins = Math.round(H.coins + got); Object.assign(N.home, W.here()); N.log.push([Math.floor(a), `Your ${N.of.role} ${N.of.first} died. You were left ${coin(got)}.`]); c.wear(k.sex, K?.look ?? kinLook(Q.spec.kind, k.sex, dice(hash((k.id ?? `${Q.seed}|${k.first}`) + '/face'))), k.first); load(); folk().heirs(N); said = ''; news = [`You are ${k.first} ${N.last}, ${Math.floor(a)}. ${got ? `You were left ${coin(got)}.` : 'There was nothing to leave but the name.'}`]; tab = 'now'; dress(); c.hud(); c.keep(); show();
   }
 
   /* ───── The sheet ───── */

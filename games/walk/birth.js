@@ -15,7 +15,7 @@ export function createBirth(c) {
 
   /* a new family. The same seed gives the same people, so that a girl can become a boy without anybody else changing */
   function draft(again) {
-    if (again || !seed) seed = `${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6).toString(36)}`; const kind = c.kind(hash(seed + '/kind')); set.look = { ...DEFAULT, ...kinLook(kind, sex, 18, dice(hash(seed + '/me'))), name, height: sex === 'f' ? 1.66 : 1.78 }; c.vita().begin(0, true, { sex, first: name || undefined, kind, seed }); c.becomes(set.look); c.child().reset(); paint();
+    if (again || !seed) seed = `${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6).toString(36)}`; const kind = c.kind(hash(seed + '/kind')); set.look = { ...DEFAULT, ...kinLook(kind, sex, dice(hash(seed + '/me'))), name, height: sex === 'f' ? 1.66 : 1.78 }; c.vita().begin(0, true, { sex, first: name || undefined, kind, seed }); c.becomes(set.look); c.child().reset(); paint();
   }
   function paint() {
     const Q = P(), mine = !c.draft(); $('birth').classList.toggle('busy', waits); $('bBack').hidden = mine || !was?.path; $('bOther').textContent = mine ? 'A new life' : 'Another family'; $('bGo').textContent = mine ? 'Go on' : 'Be born'; $('bGo').disabled = $('bOther').disabled = waits; $('toldMore').hidden = !mine;
