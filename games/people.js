@@ -1,6 +1,7 @@
 /* People. Bodies, faces, clothes and movements come from the Microsoft Rocketbox avatars (MIT licence), packed small: one file for each person, one for all movements.
    Skin, hair, top, trousers and shoes can each be given another colour; the photographed cloth, its folds and its seams stay. */
 import * as THREE from 'three';
+import * as G from './graphics.js';
 import { clamp } from './geo.js';
 const BASE = new URL('./people/', import.meta.url).href;
 /* file, what they wear, body */
@@ -59,7 +60,7 @@ const clips = () => once(moves, 'all', async () => {
 async function load(id, lite) {
   const [h, buf, at] = await unpack(id + '.bin'), part = (i, T) => { const [o, l] = h.at[i]; return new T(buf.slice(at + o, at + o + l)); }, g = new THREE.BufferGeometry(), A = (n, a, s, norm) => g.setAttribute(n, new THREE.BufferAttribute(a, s, norm));
   A('position', part(h.buf.pos, Float32Array), 3); const nor = part(h.buf.nor, Int8Array); A('normal', nor, 4, true); A('uv', part(h.buf.uv, Float32Array), 2); A('skinIndex', part(h.buf.si, Uint8Array), 4); A('skinWeight', part(h.buf.sw, Uint8Array), 4, true); g.setIndex(new THREE.BufferAttribute(part(h.buf.idx, Uint16Array), 1)); let from = 0; h.runs.forEach((n, i) => { if (n) g.addGroup(from, n, i); from += n; });
-  const tex = async (i, colour, size) => { if (i == null) return null; const bmp = await createImageBitmap(new Blob([part(i, Uint8Array)], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(lite && { resizeWidth: size / 2, resizeHeight: size / 2, resizeQuality: 'high' }) }), t = new THREE.Texture(bmp); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : 8; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
+  const tex = async (i, colour, size) => { if (i == null) return null; const bmp = await createImageBitmap(new Blob([part(i, Uint8Array)], { type: 'image/webp' }), { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(lite && { resizeWidth: size / 2, resizeHeight: size / 2, resizeQuality: 'high' }) }), t = new THREE.Texture(bmp); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = lite ? 2 : G.get('aniso'); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.needsUpdate = true; return t; };
   const m = h.img, [body, head, bn, hn, hair, mask, ...more] = await Promise.all([tex(m.body, 1, 1024), tex(m.head, 1, 1024), tex(m.bn, 0, 1024), tex(m.hn, 0, 512), tex(m.hair, 1, 512), tex(m.mask, 0, 512), ...(m.more ?? []).flatMap(x => [tex(x[1], 1, 512), tex(x[2], 0, 256)])]); mask.wrapS = mask.wrapT = THREE.ClampToEdgeWrapping; mask.generateMipmaps = false; mask.minFilter = THREE.LinearFilter;
   const bind = part(h.buf.bind, Float32Array); return { h, g, body, head, bn, hn, hair, mask, more, inverses: h.bones.map((_, i) => new THREE.Matrix4().fromArray(bind, i * 16)) };
 }

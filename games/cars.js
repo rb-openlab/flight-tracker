@@ -1,6 +1,7 @@
 /* Cars. Bodies come from two free sets of models (CC BY 4.0, see cars/CREDITS.md), packed small: one file for each car, wheels apart from the body.
    The paint can be any colour; lamps, glass, chrome and rubber keep their own. How a car moves is in drive.js. */
 import * as THREE from 'three';
+import * as G from './graphics.js';
 import { CARS } from './drive.js';
 export { CARS };
 const BASE = new URL('./cars/', import.meta.url).href;
@@ -11,7 +12,7 @@ export const TRAFFIC = ['hatchback', 'sedan', 'compact', 'suv', 'wagon', 'hatchb
 const files = new Map(), once = (id, make) => { if (!files.has(id)) files.set(id, make().catch(e => { files.delete(id); throw e; })); return files.get(id); };
 const load = (id, lite) => once(id + (lite ? '-lite' : ''), async () => {
   const r = await fetch(`${BASE}${id}.bin`); if (!r.ok) throw new Error(`Car ${id} answered ${r.status}`); const buf = await r.arrayBuffer(), n = new DataView(buf).getUint32(0, true), h = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 4, n))), at = 4 + n, part = (i, T) => { const [o, l] = h.at[i]; return new T(buf.slice(at + o, at + o + l)); };
-  const seen = new Map(), tex = (i, colour) => { if (i == null) return null; if (!seen.has(i)) seen.set(i, createImageBitmap(new Blob([part(i, Uint8Array)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(lite && { resizeWidth: 512, resizeHeight: 512, resizeQuality: 'high' }) }).then(b => { const t = new THREE.Texture(b); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 2 : 8; t.needsUpdate = true; return t; })); return seen.get(i); };
+  const seen = new Map(), tex = (i, colour) => { if (i == null) return null; if (!seen.has(i)) seen.set(i, createImageBitmap(new Blob([part(i, Uint8Array)], { type: 'image/webp' }), { premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(lite && { resizeWidth: 512, resizeHeight: 512, resizeQuality: 'high' }) }).then(b => { const t = new THREE.Texture(b); t.flipY = false; if (colour) t.colorSpace = THREE.SRGBColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = lite ? 2 : G.get('aniso'); t.needsUpdate = true; return t; })); return seen.get(i); };
   const maps = await Promise.all(h.mats.map(async m => ({ map: await tex(m.map, true), mr: await tex(m.mr), nm: await tex(m.nm) })));
   const geo = h.parts.map(p => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(part(p.pos, Float32Array), 3)); g.setAttribute('normal', new THREE.BufferAttribute(part(p.nor, Int8Array), 4, true)); g.setAttribute('uv', new THREE.BufferAttribute(part(p.uv, Float32Array), 2)); g.setIndex(new THREE.BufferAttribute(part(p.idx, p.big ? Uint32Array : Uint16Array), 1)); return g; });
   return { h, maps, geo };

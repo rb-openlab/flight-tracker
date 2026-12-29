@@ -1,6 +1,7 @@
 /* Aircraft you can see. Types with a detailed model use it, stretched to the type's true length and span.
    Every other type is built here from its own layout: wing height and sweep, number and place of engines, tail, wheels, rotors. */
 import * as THREE from 'three';
+import * as G from './graphics.js';
 import { V, clamp, smooth, seeded } from './earth.js';
 /* Detailed models: Flightradar24, GPL-2.0, https://github.com/Flightradar24/fr24-3d-models */
 const FLEET = 'https://cdn.jsdelivr.net/gh/Flightradar24/fr24-3d-models@dd53267690c6a4ecbb290a3acf0284333a5d68a9/models/';
@@ -12,7 +13,7 @@ async function download(name) {                                // the files are 
   const data = await res.arrayBuffer(), size = new DataView(data).getUint32(12, true), body = 20 + size, g = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 20, size)).replace(/\0+$/, ''));
   const COUNT = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 }, KIND = { 5120: Int8Array, 5121: Uint8Array, 5122: Int16Array, 5123: Uint16Array, 5125: Uint32Array, 5126: Float32Array };
   const read = id => { const a = g.accessors[id], v = g.bufferViews[a.bufferView], n = COUNT[a.type], T = KIND[a.componentType], step = a.byteStride || n * T.BYTES_PER_ELEMENT, out = new T(a.count * n); for (let i = 0, at = body + v.byteOffset + a.byteOffset; i < a.count; i++, at += step) out.set(new T(data.slice(at, at + n * T.BYTES_PER_ELEMENT)), i * n); return out; };
-  const picture = async id => { const i = g.images[g.textures[id].source], bin = i.extensions?.KHR_binary_glTF, v = bin && g.bufferViews[bin.bufferView], blob = bin ? new Blob([new Uint8Array(data, body + v.byteOffset, v.byteLength)], { type: bin.mimeType }) : await (await fetch(i.uri)).blob(), t = new THREE.Texture(await createImageBitmap(blob)); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.needsUpdate = true; return t; };
+  const picture = async id => { const i = g.images[g.textures[id].source], bin = i.extensions?.KHR_binary_glTF, v = bin && g.bufferViews[bin.bufferView], blob = bin ? new Blob([new Uint8Array(data, body + v.byteOffset, v.byteLength)], { type: bin.mimeType }) : await (await fetch(i.uri)).blob(), t = new THREE.Texture(await createImageBitmap(blob)); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = G.get('aniso'); t.needsUpdate = true; return t; };
   const groups = {}, normal = new THREE.Matrix3();
   (function walk(ids, parent) { for (const id of ids) {
     const n = g.nodes[id], m = new THREE.Matrix4(); if (n.matrix) m.fromArray(n.matrix); else if (n.translation || n.rotation || n.scale) m.compose(new THREE.Vector3(...(n.translation ?? [0, 0, 0])), new THREE.Quaternion(...(n.rotation ?? [0, 0, 0, 1])), new THREE.Vector3(...(n.scale ?? [1, 1, 1]))); m.premultiply(parent);
@@ -54,7 +55,7 @@ function paintwork(row, colour, L, b, style) {                  // the painted f
   if (style.rows && !style.cabin) { g.strokeStyle = 'rgba(20,30,50,.35)'; g.lineWidth = 2; for (const m of [L * .105, L * .80, ...(L > 38 ? [L * .42] : [])]) each((x, v) => { g.strokeRect(X(m), Y(v(.03)) - 512 / (Math.PI * b) * .95, X(.95), 512 / (Math.PI * b) * 1.9); }); }
   if (style.panes) { const pane = (m0, m1, m2, m3, lo, hi) => each((x, v) => { g.beginPath(); g.moveTo(X(m0), Y(v(lo))); g.lineTo(X(m3), Y(v(lo))); g.lineTo(X(m2), Y(v(hi))); g.lineTo(X(m1), Y(v(hi))); g.fill(); }); pane(L * .205, L * .262, L * .318, L * .318, .045, .150); pane(L * .326, L * .326, L * .40, L * .425, .045, .150); if (style.panes > 2) pane(L * .433, L * .408, L * .455, L * .50, .045, .145); g.beginPath(); g.moveTo(X(L * .196), Y(.10)); g.lineTo(X(L * .252), Y(.162)); g.lineTo(X(L * .252), Y(.338)); g.lineTo(X(L * .196), Y(.40)); g.fill(); }
   if (style.glass) { const [a, z, lo] = style.glass; g.fillStyle = '#0d131c'; g.beginPath(); g.moveTo(X(a), Y(.25)); g.lineTo(X(a), Y(lo + .02)); g.lineTo(X(z), Y(lo)); g.lineTo(X(z * .98), Y(.17)); g.lineTo(X(a + (z - a) * .55), Y(.25)); g.lineTo(X(z * .98), Y(.33)); g.lineTo(X(z), Y(.5 - lo)); g.lineTo(X(a), Y(.48 - lo)); g.fill(); g.strokeStyle = style.base; g.lineWidth = 5; for (const v of [.25, .165, .335]) { g.beginPath(); g.moveTo(X(a * .9), Y(v)); g.lineTo(X(z), Y(v)); g.stroke(); } }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.flipY = false; return t;
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = G.get('aniso'); t.flipY = false; return t;
 }
 
 export function buildShape(row, colour = '#2f6fd6') {

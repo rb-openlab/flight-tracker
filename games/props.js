@@ -1,5 +1,6 @@
 /* Trees, street lamps and grass, planted where the map says they belong. The same place always grows the same trees. */
 import * as THREE from 'three';
+import * as G from './graphics.js';
 import { LIGHT, WIND, V, R, rad, clamp, onGlobe, latLon, frameAt } from './earth.js';
 import { PLAIN, PATH, SAND, GRASS, WOOD, ROAD, WATER, TILE_LAT, TILE_LON, seeded, metres, tileX, tileY } from './geo.js';
 
@@ -102,7 +103,7 @@ export function propMaterial(E, { map = null, sway = 0, cut = 0, fade = 0 } = {}
 }
 
 export function createProps(E, { radius = 460, grass = true } = {}) {
-  const few = E.small ? .55 : 1, reach = radius * (E.small ? .7 : 1), kinds = {}, group = new THREE.Group(), near = 150, close = 65; E.scene.add(group);
+  const few = (E.small ? .55 : 1) * G.get('grass'), reach = radius * (E.small ? .7 : 1), kinds = {}, group = new THREE.Group(), near = 150, close = 65; E.scene.add(group);
   const pictures = {};
   for (const [name, tex, cards, sway, most] of [['broad', 'leaf', 64, .020, 1], ['plane', 'leaf', 64, .017, .7], ['birch', 'leaf', 64, .034, .6], ['conifer', 'needle', 64, .012, 1], ['palm', 'palm', 30, .040, 1]]) {
     const map = pictures[tex] ??= leaves(tex), mat = propMaterial(E, { map, sway, cut: .45 }), depth = swayShadow(E, map, sway), max = [Math.round(260 * few * most), Math.round(700 * few * most), Math.round(5200 * few * most)];
