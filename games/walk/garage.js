@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { createCar, CARS } from '../cars.js';
 import { createDrive, SURFACE } from '../drive.js';
+import { wheelsThrow } from '../puffs.js';
 import { V, R, rad, clamp, onGlobe, latLon, frameAt } from '../earth.js';
 import { TILE_LAT, TILE_LON, tileX, tileY, WATER, ROAD, PATH, GRASS, WOOD, SAND } from '../geo.js';
 
@@ -48,7 +49,7 @@ export function createGarage(E, { p, cam, keys, stick, sound, toast, left, other
     /* trees and poles stand; a street lamp breaks off its foot when the blow is hard enough */
     for (const o of E.posts?.() ?? []) { const n = (o.lat - car.lat) * 111195, e = (o.lon - car.lon) * 111195 * Math.cos(car.lat * rad); if (Math.abs(n) > hz + 1 || Math.abs(e) > hz + 1) continue; const z = e * s + n * c, x = n * s - e * c, qx = clamp(x, -hx, hx), qz = clamp(z, -hz, hz), d = Math.hypot(x - qx, z - qz); let nx, nz, deep; if (d > o.r) continue; if (d > .001) { nx = (qx - x) / d; nz = (qz - z) / d; deep = o.r - d; } else if (hx - Math.abs(x) < hz - Math.abs(z)) { nx = -Math.sign(x); nz = 0; deep = hx - Math.abs(x) + o.r; } else { nx = 0; nz = -Math.sign(z); deep = hz - Math.abs(z) + o.r; }
       const ne = nz * s - nx * c, nn = nz * c + nx * s, re = qz * s - qx * c, rn = qz * c + qx * s, speed = -((D.ve + D.r * rn) * ne + (D.vn - D.r * re) * nn), breaks = o.kind === 'lamp' && speed > 6 && E.fell; push(ne, nn, breaks ? 0 : deep, re, rn, breaks ? { weight: 130 } : {}); if (breaks) E.fell(o, D.ve * .6, D.vn * .6); }
-    if (worst > 1.2) { sound.thump(clamp(worst / 9, .15, 1.2), 70 + worst * 6); if (worst > 3) sound.crash(clamp(worst / 12, .2, 1.2)); shake = clamp(worst / 14, 0, .5); crash = Math.max(crash, worst); if (worst > 7) toast(`A crash at ${Math.round(worst * 3.6)} km/h`); }
+    if (worst > 1.2) { sound.thump(clamp(worst / 9, .15, 1.2), 70 + worst * 6); if (worst > 3) sound.crash(clamp(worst / 12, .2, 1.2)); shake = clamp(worst / 14, 0, .5); crash = Math.max(crash, worst); if (worst > 9) car.hurt = Math.min(60, worst * 2.5); if (worst > 7) toast(`A crash at ${Math.round(worst * 3.6)} km/h`); }
   }
   const input = { go: 0, stop: 0, turn: 0, hand: false };
   function read(dt) {
@@ -61,7 +62,7 @@ export function createGarage(E, { p, cam, keys, stick, sound, toast, left, other
     /* the ground under each wheel, as a small plane, taken once a frame */
     const c = Math.cos(D.yaw), s = Math.sin(D.yaw), H = (e, n) => E.groundAt(car.lat + north(n), car.lon + east(e, car.lat), D.z), span = .5, planes = new Map(); let water = 0; for (const w of D.wheels) { const e = s * w.fx - c * w.fy, n = c * w.fx + s * w.fy, h = H(e, n), kind = kindOf(car.lat + north(n), car.lon + east(e, car.lat), D.z); if (kind === 'water') water++; const [grip, roll] = SURFACE[kind] ?? [.35, .25], ge = clamp((H(e + span, n) - H(e - span, n)) / span / 2, -1.2, 1.2), gn = clamp((H(e, n + span) - H(e, n - span)) / span / 2, -1.2, 1.2), k = Math.hypot(1, ge, gn); planes.set(w, [e, n, h, ge, gn, grip, roll, k]); }
     const out = [0, 0, 0, 0, 0]; D.step(dt, input, (e, n, w) => { const q = planes.get(w); out[0] = q[2] + (e - q[0]) * q[3] + (n - q[1]) * q[4]; out[1] = q[5]; out[2] = q[6]; out[3] = q[3] / q[7]; out[4] = q[4] / q[7]; return [...out]; });
-    car.lat += north(D.n); car.lon += east(D.e, car.lat); D.e = D.n = 0; collide(dt); show(); const u = D.spec; car.body.lights(E.info().day < .5 || E.uniforms.fog.value > 2 || E.air.rain > .5 ? 1 : 0, D.gear > 0 ? D.brake : 0, D.gear < 0 ? 1 : 0);
+    car.lat += north(D.n); car.lon += east(D.e, car.lat); D.e = D.n = 0; collide(dt); show(); if (E.puffs) wheelsThrow(E.puffs, E, car, dt, { north, east, at3, kind: kindOf }); const u = D.spec; car.body.lights(E.info().day < .5 || E.uniforms.fog.value > 2 || E.air.rain > .5 ? 1 : 0, D.gear > 0 ? D.brake : 0, D.gear < 0 ? 1 : 0);
     if (E.info().day < .5) { const f = pointOf(0, .62, car.body.front - .1), to = pointOf(0, .62, car.body.front + 1).sub(f).normalize(); E.beam = { at: f, to, power: 1 }; } else E.beam = null;
     if (water >= 3) { stuck += dt; D.ve *= 1 - dt * 1.6; D.vn *= 1 - dt * 1.6; if (stuck > 2.5) { stuck = 0; const o = lane(car.lat, car.lon, { reach: 900 }); if (o) { place(o.lat, o.lon, o.dir); toast('The car was in the water. It is back on the road'); } } } else stuck = 0;
     p.lat = car.lat; p.lon = car.lon; p.h = p.ground = D.z - u.h; p.face = (D.yaw / rad + 360) % 360; p.speed = D.speed; p.floor = true; p.swim = false; sound.car({ rpm: D.rpm, throttle: D.throttle, speed: D.speed, slide: D.air ? 0 : D.slide, cylinders: u.electric ? 0 : u.cyl ?? (u.kw > 200 ? 8 : u.kw > 160 ? 6 : 4), inside: view === 1, wet: E.uniforms.wetness.value });

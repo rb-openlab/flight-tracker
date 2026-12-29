@@ -10,12 +10,16 @@ export const PEOPLE = [['female_adult_01', 'Pink blouse', 'f'], ['female_adult_0
 /* children, kept apart: they are never in the wardrobe of a grown-up and never dealt out as passers-by */
 export const KIDS = [['female_child_01', 'Pink top', 'f'], ['female_child_02', 'Green tunic and headscarf', 'f'], ['male_child_01', 'Blue sweatshirt', 'm'], ['male_child_02', 'Orange shirt and shorts', 'm']], sexOf = id => (PEOPLE.find(p => p[0] === id) ?? KIDS.find(p => p[0] === id))?.[2] ?? 'm';
 export const SKINS = ['#e6c0a4', '#dcae8c', '#cf9a76', '#b37d58', '#946042', '#74472f', '#553322', '#3a2218'], HAIRS = ['#17130f', '#35221a', '#5a3825', '#8a5a34', '#c89b57', '#e8cf93', '#a63c1e', '#8e8f93', '#dcdcde', '#2f5fb0', '#a8447c'], CLOTHES = ['#ecebe6', '#1c1e24', '#6b7078', '#23365f', '#2f5fb0', '#6fa7c4', '#1f6a45', '#7d8a4a', '#d6ab3a', '#cc6a2c', '#a92f28', '#6f1f31', '#b04f7e', '#5c4090', '#bfa17a', '#5b4030'];
+/* what people really have on in a street: mostly black, grey, navy, white and earth colours. Bright cloth is common only where it is the custom */
+const STREET = ['#1c1e24', '#1c1e24', '#2a2e36', '#3a3f47', '#565c65', '#7b8088', '#a7abb0', '#ecebe6', '#dcd7cb', '#23365f', '#1f2c49', '#34496b', '#5f7590', '#93a7b8', '#4a3a30', '#6e5744', '#a48c6c', '#43503f', '#66694a', '#57262f', '#76403a', '#8c7a86', '#3d5f68'], cloth = (kind, any, r) => r() < ({ south: .5, latin: .28, black: .22 }[kind] ?? .1) ? any(CLOTHES) : any(STREET);
+/* their hair is under a hat, a cap or a scarf, and that keeps its own colour */
+const HATTED = new Set(['male_adult_17', 'male_adult_15', 'male_adult_19', 'delivery_male_01', 'pilot_male_01', 'female_adult_06', 'pilot_female_02', 'chef_female_01', 'construction_female_01']);
 export const DEFAULT = { name: '', person: 'male_adult_07', skin: '', hair: '', top: '', bottom: '', shoes: '', height: 1.8, build: 1 };
 export const CROWD = ['female_adult_08', 'male_adult_12', 'female_adult_05', 'male_adult_08', 'female_adult_14', 'male_adult_04', 'female_adult_06', 'business_male_02', 'female_adult_17', 'male_adult_13', 'female_adult_12', 'male_adult_17', 'business_female_01', 'male_adult_16', 'female_adult_02', 'male_adult_03', 'female_adult_03', 'male_adult_10', 'female_adult_09', 'male_adult_15', 'female_party_02', 'delivery_male_01', 'female_adult_15', 'male_adult_20', 'female_adult_01', 'male_adult_05', 'female_adult_07', 'business_male_05'];
 /* who lives where. Faces and dress for each part of the world; the skin and hair colours go with them. Every city is a mix, so the shares come from lands.js */
 const ALL_F = ['female_adult_01', 'female_adult_08', 'female_adult_05', 'female_adult_17', 'female_adult_03', 'female_adult_14', 'female_adult_04', 'female_adult_07', 'female_adult_09'], BARE = ['female_adult_12', 'female_adult_02', 'female_adult_15', 'female_party_02'], ALL_M = ['male_adult_07', 'male_adult_08', 'male_adult_17', 'male_adult_16', 'male_adult_01', 'male_adult_20', 'male_adult_06', 'male_adult_05', 'male_adult_13', 'male_adult_03', 'business_male_06', 'delivery_male_01'], INK = ['#17130f', '#17130f', '#17130f', '#35221a'];
 const FOLK = {
-  fair: { f: ALL_F, bare: BARE, m: ALL_M, skin: [''], hair: ['', '', '', '', '#8a5a34', '#5a3825', '#dcdcde', '#8e8f93'] },
+  fair: { f: ALL_F, bare: BARE, m: ALL_M, skin: [''], hair: ['', '', '', '', '', '#5a3825', '#8a5a34', '#8e8f93'] },
   black: { f: ['business_female_01', 'female_adult_08', 'female_adult_05', 'business_female_01', 'female_adult_14', 'female_adult_03'], bare: ['female_party_02', 'female_party_02'], m: ['male_adult_12', 'male_adult_04', 'business_male_05', 'male_adult_12', 'male_adult_04', 'male_adult_20', 'male_adult_17'], skin: ['#74472f', '#553322', '#553322', '#3a2218'], pale: ['#946042', '#74472f', '#553322'], hair: ['#17130f'] },
   east: { f: ['female_adult_08', 'female_adult_05', 'female_adult_03', 'female_adult_14', 'female_adult_09'], bare: ['female_adult_12'], m: ['male_adult_10', 'male_adult_09', 'business_male_02', 'male_adult_10', 'male_adult_09'], skin: ['#e6c0a4', '#dcae8c', '#dcae8c'], pale: ['#cf9a76', '#b37d58', '#dcae8c'], hair: INK },
   south: { f: ['female_adult_08', 'female_adult_05', 'female_adult_14', 'female_adult_09', 'female_adult_03'], bare: ['female_adult_12'], m: ['delivery_male_01', 'male_adult_08', 'male_adult_01', 'male_adult_20', 'business_male_06', 'male_adult_13'], skin: ['#946042', '#b37d58', '#946042', '#74472f'], hair: INK },
@@ -38,12 +42,12 @@ export function passer(s, { few = false, man, hot = true, draw, rnd = Math.rando
   man ??= rnd() < .52; const any = a => a[Math.floor(rnd() * a.length)], kind = draw(s.people, rnd()), G = FOLK[kind] ?? FOLK.fair; let person, skin = '', hair = ''; const local = kind !== 'fair' && kind !== 'latin';
   if (!man) { if ((kind === 'arab' || kind === 'south' || kind === 'black' || kind === 'east') && rnd() < s.veil) person = 'female_adult_06'; else person = any(hot && !s.modest && rnd() < .3 ? G.bare : G.f); } else person = kind === 'arab' && rnd() < (s.robes ?? 0) ? 'male_adult_19' : (kind === 'arab' || kind === 'south' && s.veil > .3) && rnd() < s.veil * .3 ? 'male_adult_15' : any(few ? G.m.slice(0, 3) : G.m);
   if (!OWN[kind]?.includes(person)) { skin = any(G.skin); hair = any(G.hair); if (person === 'male_adult_19') skin = any(['', '#b37d58', '#cf9a76']); } else if (G.pale && rnd() < (s.dark ?? 0)) skin = any(G.pale);
-  const plain = person === 'male_adult_19' || person === 'male_adult_15'; return { kind, person, skin, hair, build: .95 + rnd() * .11, top: plain ? '' : rnd() < .55 ? any(CLOTHES) : '', bottom: plain ? '' : rnd() < .3 ? any(CLOTHES.slice(1, 5)) : '' };
+  const plain = person === 'male_adult_19' || person === 'male_adult_15'; return { kind, person, skin, hair, build: .95 + rnd() * .11, top: plain ? '' : rnd() < .55 ? cloth(kind, any, rnd) : '', bottom: plain ? '' : rnd() < .3 ? any(CLOTHES.slice(1, 5)) : '' };
 }
 /* a grown-up relative: a face and clothes of their own, from the same land, and grey hair when it is time. r: a dice made from their id */
 export function kinLook(kind, sex, old, r = Math.random) {
   const G = FOLK[kind] ?? FOLK.fair, any = a => a[Math.floor(r() * a.length)], young = /adult_12|adult_16|party|delivery|male_adult_04$|male_adult_20/, list = sex === 'f' ? G.f : G.m, fit = list.filter(p => old < 40 || !young.test(p) || OWN[kind]?.includes(p)), person = any(fit.length ? fit : list), own = OWN[kind]?.includes(person), grey = old > 73 ? '#dcdcde' : old > 61 ? '#8e8f93' : '';
-  return { person, skin: own ? '' : any(G.skin), hair: grey || (own ? '' : any(G.hair.filter(h => !/dcdcde|8e8f93/.test(h)))), top: r() < .6 ? any(CLOTHES) : '', bottom: r() < .3 ? any(CLOTHES.slice(1, 5)) : '', shoes: '', build: .95 + r() * .11 };
+  return { person, skin: own ? '' : any(G.skin), hair: grey || (own ? '' : any(G.hair.filter(h => !/dcdcde|8e8f93/.test(h)))), top: r() < .6 ? cloth(kind, any, r) : '', bottom: r() < .3 ? any(CLOTHES.slice(1, 5)) : '', shoes: '', build: .95 + r() * .11 };
 }
 /* a look saved by an older version keeps its name, size and body */
 export const known = l => [...PEOPLE, ...KIDS].some(p => p[0] === l?.person) ? l : { ...DEFAULT, ...(l && { name: l.name ?? '', height: l.height ?? 1.76, build: l.build ?? 1 }), person: /woman|marta|lu$|ines|zelia/.test(l?.head ?? '') ? 'female_adult_08' : DEFAULT.person };
@@ -71,11 +75,13 @@ const DYE = /* glsl */`
   uniform sampler2D partMap; uniform vec4 toA, toB, toC, toSkin; uniform vec3 wasA, wasB, wasC, wasSkin;
   float lumOf(vec3 c) { return dot(c, vec3(.2126, .7152, .0722)) + .002; }
   vec3 dyed(vec3 c, vec3 was, vec4 to, float k) { float r = pow(lumOf(c) / lumOf(was), mix(1., .8, step(1., lumOf(c) / lumOf(was)))); vec3 n = to.rgb * min(r, 1.) + (1. - to.rgb) * clamp((r - 1.) * .16, 0., .5); return mix(c, n, k * to.a); }
+  /* hair shines in its own colour, never in white patches. Locks lie in each other's shade, so they come out darker than the dye. What is far lighter than dark hair can be is skin between the hairs */
+  vec3 haired(vec3 c, vec3 was, vec4 to, float k) { float q = lumOf(c) / lumOf(was), dark = smoothstep(.10, .03, lumOf(was)); k = smoothstep(.30, .85, k) * mix(1., smoothstep(9., 4., q), dark); vec3 n = to.rgb * mix(1., .58, smoothstep(.02, .12, lumOf(to.rgb))) * min(pow(q, .75), 2.2); n = mix(n, vec3(lumOf(n)), .22 * smoothstep(.02, .12, lumOf(to.rgb))); return mix(c, n, k * to.a); }
   vec3 toned(vec3 c, float k) { vec3 f = mix(vec3(1.), toSkin.rgb / wasSkin, .86); float dark = clamp(1.15 - lumOf(f) , 0., .5); return mix(c, pow(c / wasSkin, vec3(1. - dark * .35)) * wasSkin * f, k * toSkin.a); }`;
 const lin = c => new THREE.Color().setRGB(c[0] / 255, c[1] / 255, c[2] / 255, THREE.SRGBColorSpace), paintOf = (hex, u) => { if (hex) { const c = new THREE.Color(hex); u.value.set(c.r, c.g, c.b, 1); } else u.value.w = 0; };
 /* soak: x how wet with rain or water, y sweat */
 const FLESH = /* glsl */`
-  uniform vec2 soak; float isSkin = 0., soaked = 0.;
+  uniform vec2 soak; float isSkin = 0., soaked = 0., isHair = 0.;
   float dot_(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float grain(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f); return mix(mix(dot_(i), dot_(i + vec2(1., 0.)), f.x), mix(dot_(i + vec2(0., 1.)), dot_(i + 1.), f.x), f.y); }`;
 function material(kind, f, dyes) {
@@ -84,8 +90,8 @@ function material(kind, f, dyes) {
     Object.assign(s.uniforms, dyes); const body = kind === 'body', head = kind === 'head';
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + DYE + '\n' + FLESH).replace('#include <map_fragment>', `#include <map_fragment>
       ${body ? `{ vec4 q = texture2D(partMap, vec2(fract(vMapUv.x) * .4961 + .001, fract(vMapUv.y))); isSkin = clamp(1. - q.r - q.g - q.b, 0., 1.); isSkin = smoothstep(.45, .8, isSkin); vec3 c = diffuseColor.rgb; c = dyed(c, wasA, toA, smoothstep(.35, .7, q.r)); c = dyed(c, wasB, toB, smoothstep(.35, .7, q.g)); c = dyed(c, wasC, toC, smoothstep(.35, .7, q.b)); diffuseColor.rgb = toned(c, isSkin); }`
-        : head ? `{ vec4 q = texture2D(partMap, vec2(fract(vMapUv.x) * .4961 + .5029, fract(vMapUv.y))); isSkin = q.g; vec3 c = toned(diffuseColor.rgb, q.g); diffuseColor.rgb = dyed(c, wasC, toC, q.r); }`
-          : `diffuseColor.rgb = dyed(diffuseColor.rgb, wasC, toC, step(.5, 1. - step(.74, vMapUv.x) * step(vMapUv.y, .16)));`}
+        : head ? `{ vec4 q = texture2D(partMap, vec2(fract(vMapUv.x) * .4961 + .5029, fract(vMapUv.y))); isSkin = q.g; vec3 c = toned(diffuseColor.rgb, q.g); isHair = q.r; diffuseColor.rgb = haired(c, wasC, toC, q.r); }`
+          : `isHair = 1.; diffuseColor.rgb = haired(diffuseColor.rgb, wasC, toC, step(.5, 1. - step(.74, vMapUv.x) * step(vMapUv.y, .16)));`}
       /* water darkens cloth and hair, in spots first and then all over; on skin it only shines */
       soaked = smoothstep(0., .3, soak.x * 1.3 - grain(vMapUv * 46.) * .3); diffuseColor.rgb *= mix(1., ${kind === 'hair' ? '.6' : '.5'}, soaked * (1. - isSkin));`)
       .replace('#include <roughnessmap_fragment>', `#include <roughnessmap_fragment>\n${body ? 'roughnessFactor = mix(roughnessFactor, .55, isSkin);' : head ? 'roughnessFactor = mix(.62, roughnessFactor, isSkin);' : ''}
@@ -94,7 +100,7 @@ function material(kind, f, dyes) {
       .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n${skin ? `{ float near_ = isSkin * smoothstep(2.4, .7, length(vViewPosition)); if (near_ > .01) { vec2 p = vMapUv * ${head ? '620.' : '900.'}; float e = grain(p) + .5 * grain(p * 2.1); vec3 X = dFdx(-vViewPosition), Y = dFdy(-vViewPosition), a = cross(Y, normal), b = cross(normal, X); float k = dot(X, a); normal = normalize(abs(k) * normal - .00022 * near_ * sign(k) * (dFdx(e) * a + dFdy(e) * b)); } }` : ''}`)
       /* light goes a little way into skin, red the furthest: soft red edges where the light ends, and a glow through ears, noses and fingers with the sun behind them. How sharply the shape bends tells how thin it is.
          Whatever stands more than 30 cm away still keeps the sun off */
-      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n${skin ? `#if NUM_DIR_LIGHTS > 0
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\nreflectedLight.indirectSpecular *= 1. - .72 * isHair; reflectedLight.directSpecular *= mix(vec3(1.), .35 + diffuseColor.rgb * 1.6, isHair);\n${skin ? `#if NUM_DIR_LIGHTS > 0
         if (isSkin > .01) { vec3 L = directionalLights[0].direction, lit = directionalLights[0].color; float bend = length(fwidth(nonPerturbedNormal)) / max(length(fwidth(vViewPosition)), 1e-5), thin = smoothstep(18., 95., bend), d = dot(normalize(mix(normal, nonPerturbedNormal, .5)), L);
           #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
           if (receiveShadow) lit *= getShadow(directionalShadowMap[0], directionalLightShadows[0].shadowMapSize, directionalLightShadows[0].shadowIntensity, directionalLightShadows[0].shadowBias - .3 / 1800., directionalLightShadows[0].shadowRadius, vDirectionalShadowCoord[0]);
@@ -127,6 +133,6 @@ export async function createPerson(look, { lite = false } = {}) {
       if (!me.limp) { back(); mixer.update(dt); keepPose(); if (me.after || (me.layer && near)) { touched = true; if (me.layer && near) me.layer(dt); me.after?.(dt); } } if (!near) return; blink -= dt; if (blink < 0) { shut = .16; blink = 2 + Math.random() * 4; } shut = Math.max(0, shut - dt); const k = shut ? Math.sin(shut / .16 * Math.PI) : 0; for (const e of lids) { e.t.position.lerpVectors(e.up, e.low, .13 + k * .72); } nextGaze -= dt; if (nextGaze < 0) { nextGaze = .8 + Math.random() * 2.6; aim = [(Math.random() - .5) * .3, (Math.random() - .5) * .12]; } for (const i of [0, 1]) gaze[i] += (aim[i] - gaze[i]) * Math.min(1, dt * 22);
       for (const e of eyes) e.b.quaternion.copy(e.q).multiply(TURN.setFromEuler(SPIN.set(gaze[0], gaze[1], 0))); smile += ((name === 'wave' || name === 'cheer' ? 1 : .12) - smile) * Math.min(1, dt * 5); for (const c of corners) c.b.position.copy(c.at).multiplyScalar(1 + smile * .012);
     },
-    paint(l) { paintOf(l.top, dye.toA); paintOf(l.bottom, dye.toB); paintOf(l.shoes, dye.shoes); paintOf(l.hair, dye.hair); if (/^#(8e8f93|c2c2c5|dcdcde)$/.test(l.hair ?? '')) { dye.hair.value.x *= 1.04; dye.hair.value.z *= .84; } /* grey hair is warmer than the sky above it */ paintOf(l.skin, dye.toSkin); }, dispose() { mixer.stopAllAction(); mats.forEach(m => m.dispose()); mesh.skeleton.dispose(); } };
+    paint(l) { paintOf(l.top, dye.toA); paintOf(l.bottom, dye.toB); paintOf(l.shoes, dye.shoes); paintOf(HATTED.has(l0.person) ? '' : l.hair, dye.hair); if (/^#(8e8f93|c2c2c5|dcdcde)$/.test(l.hair ?? '')) { dye.hair.value.x *= 1.04; dye.hair.value.z *= .84; } /* grey hair is warmer than the sky above it */ paintOf(l.skin, dye.toSkin); }, dispose() { mixer.stopAllAction(); mats.forEach(m => m.dispose()); mesh.skeleton.dispose(); } };
   me.size(l0); me.paint(l0); me.play('idle'); mixer.update(0); keepPose(); return me;
 }
