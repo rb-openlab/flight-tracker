@@ -2,6 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/@mapbox/ https://cdn.jsdelivr.net/npm/pbf@4.0.1/ https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/ https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.5/ https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.0/; worker-src 'self' blob: https://cdn.jsdelivr.net/npm/three@0.170.0/ https://cdn.jsdelivr.net/npm/@mapbox/ https://cdn.jsdelivr.net/npm/pbf@4.0.1/ https://cdn.jsdelivr.net/npm/zxing-wasm@3.1.9/ https://cdn.jsdelivr.net/npm/3d-tiles-renderer@0.5.5/ https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.0/; style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net/npm/; font-src https://cdn.jsdelivr.net/npm/; img-src 'self' data: blob: https:; media-src 'self' data: blob:; connect-src 'self' data: blob: https: http://127.0.0.1:* http://localhost:*; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#080d24">
 <title>Flight tracker</title>
@@ -10,8 +11,7 @@
 <meta property="og:description" content="Explore the Earth with every airliner in the air right now, and follow any flight from right behind the plane.">
 <meta property="og:image" content="https://iirickyii.github.io/flight-tracker/preview.png">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%23080d24'/%3E%3Cpath transform='translate(3 3) scale(.75)' fill='%23f8bd62' d='M22 12c0-.9-1.100-1.500-2.300-1.500h-4.900L10 3H8l2.300 7.500H6L4.200 8H2.700l1 4-1 4h1.500L6 13.500h4.300L8 21h2l4.800-7.500h4.900c1.200 0 2.300-.6 2.300-1.500z'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="games/font.css">
 <style>
 /* Spacing: multiples of 8 only. Type: 72 / 28 / 16 / 14 only. */
 :root {
@@ -367,23 +367,25 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
       </div>
       <p class="label" id="keySay" role="status"></p>
       <p class="label">The key stays in this browser and is not part of your account. It goes to adsb.lol through this app's server, which does not keep it. No key yet? <a href="https://www.adsb.lol/request" target="_blank" rel="noopener">Ask adsb.lol for one</a>. Everything works without it.</p>
+      <p class="label"><a href="privacy.html">Privacy</a>: what is kept, and where.</p>
     </form>
   </dialog>
   <dialog id="about" aria-label="Credits">
     <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Credits</p><button class="round" id="closeAbout" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
     <ul id="sources" class="label">
       <li>Live positions: <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a>, ODbL 1.0</li>
-      <li>Aircraft type names: <a href="https://github.com/wiedehopf/tar1090-db" target="_blank" rel="noopener">tar1090-db</a></li>
-      <li>Routes and airports: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">Virtual Radar Server</a>, CC0, and <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a></li>
+      <li>Aircraft type names, routes and airports: <a href="https://github.com/vradarserver/standing-data" target="_blank" rel="noopener">Virtual Radar Server</a>, CC0, and <a href="https://www.adsbdb.com/" target="_blank" rel="noopener">adsbdb</a></li>
       <li>Runways: <a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a>, public domain</li>
       <li>Clouds from space: photographed one to two days ago by the NOAA-20 and Aqua satellites. We acknowledge the use of imagery provided by services from NASA's <a href="https://earthdata.nasa.gov/gibs" target="_blank" rel="noopener">Global Imagery Browse Services</a>, part of NASA's Earth Science Data and Information System</li>
-      <li>Satellite imagery: <a href="https://s2maps.eu" target="_blank" rel="noopener">Sentinel-2 cloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
+      <li>Satellite imagery: <a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0</li>
       <li>Buildings and roads: <a href="https://openfreemap.org" target="_blank" rel="noopener">OpenFreeMap</a>, © <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a>, data from <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a></li>
       <li>Terrain: <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md" target="_blank" rel="noopener">Terrain Tiles</a> on AWS, from SRTM, GMTED, ETOPO1 and others</li>
       <li>City lights: NASA Black Marble</li>
       <li>Weather: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, CC BY 4.0</li>
       <li>Surfaces of walls and ground: <a href="https://polyhaven.com/" target="_blank" rel="noopener">Poly Haven</a>, CC0</li>
       <li>Aircraft models: <a href="https://github.com/Flightradar24/fr24-3d-models" target="_blank" rel="noopener">Flightradar24</a> and the FlightGear project, GPL-2.0</li>
+      <li>3D drawing: three.js, MIT. Boarding pass reader: ZXing, Apache 2.0, through zxing-wasm, MIT. Typeface: Geist, SIL Open Font License 1.1</li>
+      <li>What is kept, and who is asked for data: <a href="privacy.html">Privacy</a></li>
     </ul>
   </dialog>
 </main>

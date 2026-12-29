@@ -23,7 +23,7 @@ On a computer, the view behind a cruising plane is drawn by the same engine as F
 
 Four separate games on [their own pages](https://iirickyii.github.io/flight-tracker/games/). The tracker's Games button opens them, and passes on what you are looking at: fly the flight you are following, walk in the city it is going to, or start from the place on screen. The flight simulator shows the published flight positions as traffic.
 
-- **[Fly the Earth](https://iirickyii.github.io/flight-tracker/games/fly/)**: a flight simulator with 2,775 aircraft types, sorted by what they are and what they can do, and 8,193 airports. Take off, land, or let the autopilot do it. The weather is today's real weather along the way, or one you choose: clear, cloudy, rain, storm, snow or fog. Wind pushes the plane, gusts shake it, wet and snowy runways brake worse, and hot air carries less. Easy or realistic handling.
+- **[Fly the Earth](https://iirickyii.github.io/flight-tracker/games/fly/)**: a flight simulator with 2,813 aircraft types, sorted by what they are and what they can do, and 8,193 airports. Take off, land, or let the autopilot do it. The weather is today's real weather along the way, or one you choose: clear, cloudy, rain, storm, snow or fog. Wind pushes the plane, gusts shake it, wet and snowy runways brake worse, and hot air carries less. Easy or realistic handling.
 - **[Live a life](https://iirickyii.github.io/flight-tracker/games/life/)**: be born on a real street, to a family the street could have, and play every year of it. You begin in the pram and look out through your own eyes while a parent pushes you along. Cry, laugh, reach and sleep; then crawl, and take your first steps yourself, which takes balance. From two you see yourself, somebody stays close, and there are games of tag, friends of your own age and school. Decisions come at every age, not only from 18. Under 18 a life has no romance beyond a crush told in words, no violence, driving, drinking or gambling.
 
   Then school and degrees, some fifty ordinary jobs, money, homes to rent, buy and let, health, habits, love, marriage, children, pets, crime, court and prison, old age, a will, and you go on as one of your children, with every earlier life kept as a ribbon. The heart button (L) opens it, and a year passes when you say so. On top of that there are special lives: detective, secret agent, ninja, soldier, mafia, street hustler, dealer, actor, musician, model, athlete, fighter, racing driver, astronaut, politician, business founder, restaurant owner, cult leader, royal, magician, vampire and more. Some of their work can be done out in the real street: find somebody from a description, follow somebody without being noticed, get somewhere unseen, deliver in time, or win a race. The idea of a life told in choices comes from games like BitLife; every text, name and rule here is our own.
@@ -61,16 +61,35 @@ To host your own, put its address into `const LIVE` in `index.html` and your sit
     node scripts/fetch-positions.mjs .
     python3 -m http.server
 
+## Privacy and security
+
+There are no visitor statistics, no advertisements and no cookies. [privacy.html](privacy.html) says what is kept, where, and which services a visitor's browser talks to. If you change what is stored or which services are asked, change that page too.
+
+Found a security problem? Please report it with **Report a vulnerability** under the repository's Security tab if it is there. If not, open an issue that says only that you found something, without the details.
+
+- Accounts are a name and a password, without an email address, so a forgotten password cannot be reset.
+- The password is stretched in the browser (PBKDF2, 600,000 rounds). The server sees only the result and stores only a fingerprint of that. The same goes for sign-in tokens.
+- Each page allows scripts only from this site and from the libraries it uses, at fixed versions.
+- Every step of the publishing workflow is fixed to one exact commit.
+
+## Services with limits of their own
+
+This is a free, non-commercial project, and some of its sources depend on that. Before you run a busy or a paid copy, look at these: Open-Meteo is free for non-commercial use only. The public Overpass and Nominatim servers are for light use. GitHub Pages is not meant for running a business, and allows about 100 GB of traffic a month. adsb.lol asks for its data to be shared under the ODbL.
+
+## Licence
+
+No licence has been chosen for the code in this repository yet. Until there is one, you may read it here, but not reuse it. The material listed under Credits keeps the licences named there.
+
 ## Credits
 
 - Positions: [adsb.lol](https://www.adsb.lol/), [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). The published `data.json` is a filtered copy under the same licence.
-- Aircraft type names: [tar1090-db](https://github.com/wiedehopf/tar1090-db).
-- Routes and airports: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0. Missing routes are looked up one at a time at [adsbdb](https://www.adsbdb.com/).
+- Aircraft type names, routes and airports: [Virtual Radar Server standing data](https://github.com/vradarserver/standing-data), CC0. Missing routes are looked up one at a time at [adsbdb](https://www.adsbdb.com/).
 - Runways: [OurAirports](https://ourairports.com/data/), public domain.
-- Satellite imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
+- Satellite imagery: [EOxCloudless](https://cloudless.eox.at) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0.
 - Buildings and roads: [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), data from [OpenStreetMap](https://www.openstreetmap.org/copyright).
 - Terrain: [Terrain Tiles](https://github.com/tilezen/joerd/blob/master/docs/attribution.md) on AWS. City lights: NASA Black Marble.
 - Aircraft models: [Flightradar24](https://github.com/Flightradar24/fr24-3d-models) and FlightGear, GPL-2.0, loaded from their repository.
 - In the tracker and the games: weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), place search by [Photon](https://photon.komoot.io/) from komoot, people and their movements from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, see `games/people/LICENSE`), how faces and bodies grow up and age from [MakeHuman](http://www.makehumancommunity.org/) (CC0), cars from several makers on Sketchfab (CC BY 4.0, listed in `games/cars/CREDITS.md`).
 - In the universe: planet positions from [JPL](https://ssd.jpl.nasa.gov/planets/approx_pos.html), stars from the [HYG database](https://codeberg.org/astronexus/hyg) 4.4 by David Nash and galaxies from [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga. The files in `games/universe/data/` are shortened copies of these two, under the same licence, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- 3D: [three.js](https://threejs.org/).
+- Libraries, loaded from jsDelivr: [three.js](https://threejs.org/), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT), [3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS) and [Rapier](https://rapier.rs/) (Apache-2.0), [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js), [pbf](https://github.com/mapbox/pbf) and [vector-tile](https://github.com/mapbox/vector-tile-js) (BSD-3-Clause). Typeface: [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1).
+- City scans, 41 runways, street photographs and surfaces are credited under **Credits** in each game.

@@ -4,7 +4,7 @@
 //   /save              ->  saved games, see below
 // There is no key in here and none is kept: a visitor's key is used for the one question it came with, and is never stored, logged, cached or sent anywhere but to adsb.lol (ODbL 1.0).
 // Without a key the page uses the published data.json. A key's daily allowance is spread out: updates come every 15 seconds while there is plenty left, and slow down as it runs low.
-const ALLOWED = ['https://iirickyii.github.io', 'http://127.0.0.1:4824'];
+const ALLOWED = ['https://iirickyii.github.io'], NEAR = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;      // pages on one's own computer may only ask a worker that runs there too
 const alarm = a => a.squawk === '7500' ? 'hijack' : a.squawk === '7600' ? 'radio' : a.squawk === '7700' || (a.emergency && a.emergency !== 'none') ? 'emergency' : '';
 
 export function shape(a, now) {
@@ -37,18 +37,19 @@ const SLOTS = ['fly', 'walk', 'life', 'universe', 'tracker'], DOORS = ['new', 'i
 const hex = b => [...new Uint8Array(b)].map(b => b.toString(16).padStart(2, '0')).join(''), mark = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('real-earth-games:' + s))), fresh = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 async function saves(request, env, ctx, reply, slot) {
   const db = env.SAVES, now = Date.now(), wrong = () => reply({ error: 'Wrong name or password' }, 401); if (!db) return reply({ error: 'Saving is not set up' }, 503);
-  const text = request.method === 'GET' ? '' : await request.text(); if (text.length > MOST) return reply({ error: 'That save is too large' }, 413); let b = {}; if (text) try { b = JSON.parse(text) ?? {}; } catch { return reply({ error: 'That is not a save' }, 400); }
+  if (+request.headers.get('content-length') > MOST * 4) return reply({ error: 'That save is too large' }, 413); const text = request.method === 'GET' ? '' : await request.text(); if (text.length > MOST) return reply({ error: 'That save is too large' }, 413); let b = {}; if (text) try { b = JSON.parse(text) ?? {}; } catch { return reply({ error: 'That is not a save' }, 400); }
   /* counts first and looks afterwards, so that many tries at once do not slip through */
   const many = async (who, most, span) => (await db.prepare('INSERT INTO tries (who, n, since) VALUES (?1, 1, ?2) ON CONFLICT (who) DO UPDATE SET n = CASE WHEN since < ?3 THEN 1 ELSE n + 1 END, since = CASE WHEN since < ?3 THEN ?2 ELSE since END RETURNING n').bind(who, now, now - span).first()).n > most;
   const enter = async (id, name) => { const token = fresh(32); await db.prepare('INSERT INTO sessions (token, id, at) VALUES (?, ?, ?)').bind(await mark('token:' + token), id, now).run(); return reply({ token, name }); };
   const from = await mark('from:' + (request.headers.get('cf-connecting-ip') ?? '')), post = request.method === 'POST';
   if (post && (slot === 'new' || slot === 'in')) {
+    ctx.waitUntil(db.batch([db.prepare('DELETE FROM tries WHERE since < ?').bind(now - 86400000), db.prepare('DELETE FROM sessions WHERE at < ?').bind(now - YEAR)]));      // what has run out is not kept
     const name = String(b.name ?? '').normalize('NFKC').trim().replace(/\s+/g, ' '), login = name.toLowerCase(); if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{2,23}$/u.test(name) || !KEY.test(b.key)) return reply({ error: 'That is not a name and a password' }, 400);
     if (slot === 'new') {
       if (await many('new|' + from, NEW_A_DAY, 86400000)) return reply({ error: 'Too many new accounts from here today' }, 429); const id = fresh(16);
       const made = await db.prepare('INSERT INTO players (id, login, name, mark, made) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(id, login, name, await mark(id + ':' + b.key), now).run(); return made.meta.changes ? enter(id, name) : reply({ error: 'This name is taken' }, 409);
     }
-    const here = 'in|' + await mark(from + '|' + login), stop = [await many(here, 10, 900000), await many('at|' + from, 60, 3600000), await many('to|' + await mark('login:' + login), 100, 3600000)]; ctx.waitUntil(db.prepare('DELETE FROM tries WHERE since < ?').bind(now - 86400000).run());
+    const here = 'in|' + await mark(from + '|' + login), stop = [await many(here, 10, 900000), await many('at|' + from, 60, 3600000), await many('to|' + await mark('login:' + login), 100, 3600000)]; 
     if (stop.some(Boolean)) return reply({ error: 'Too many tries' }, 429); const p = await db.prepare('SELECT id, name, mark FROM players WHERE login = ?').bind(login).first(); if (!p || p.mark !== await mark(p.id + ':' + b.key)) return wrong();
     await db.prepare('DELETE FROM tries WHERE who = ?').bind(here).run(); return enter(p.id, p.name);
   }
@@ -69,14 +70,14 @@ async function saves(request, env, ctx, reply, slot) {
 
 export default {
   async fetch(request, env, ctx) {
-    const origin = request.headers.get('origin'), base = { 'content-type': 'application/json', 'access-control-allow-origin': ALLOWED.includes(origin) ? origin : ALLOWED[0], vary: 'origin', 'cache-control': 'no-store' };
+    const origin = request.headers.get('origin'), url = new URL(request.url), known = ALLOWED.includes(origin) || NEAR.test(url.origin) && NEAR.test(origin ?? ''), base = { 'content-type': 'application/json', 'access-control-allow-origin': known ? origin : ALLOWED[0], vary: 'origin', 'cache-control': 'no-store' };
     const reply = (body, status = 200) => new Response(typeof body === 'string' ? body : JSON.stringify(body), { status, headers: base });
-    const [, saving, , slot] = new URL(request.url).pathname.match(/^\/(save)(\/([a-z]+))?$/) ?? [];
-    if (saving && (!slot || SLOTS.includes(slot) || DOORS.includes(slot))) { if (!ALLOWED.includes(origin)) return reply({ error: 'Not from here' }, 403); if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...base, 'access-control-allow-methods': 'GET, PUT, POST, DELETE', 'access-control-allow-headers': 'x-save, content-type', 'access-control-max-age': '86400' } }); try { return await saves(request, env, ctx, reply, slot); } catch (e) { console.error(e); return reply({ error: 'The save did not work' }, 500); } }
-    const { pathname } = new URL(request.url), plane = pathname.match(/^\/flight\/([0-9a-f]{6})$/)?.[1];
+    const [, saving, , slot] = url.pathname.match(/^\/(save)(\/([a-z]+))?$/) ?? [];
+    if (saving && (!slot || SLOTS.includes(slot) || DOORS.includes(slot))) { if (!known) return reply({ error: 'Not from here' }, 403); if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...base, 'access-control-allow-methods': 'GET, PUT, POST, DELETE', 'access-control-allow-headers': 'x-save, content-type', 'access-control-max-age': '86400' } }); try { return await saves(request, env, ctx, reply, slot); } catch (e) { console.error(e); return reply({ error: 'The save did not work' }, 500); } }
+    const { pathname } = url, plane = pathname.match(/^\/flight\/([0-9a-f]{6})$/)?.[1];
     /* pages from before December 2026 still ask whether there is a shared key */ if (request.method === 'GET' && pathname === '/status') return reply({ live: false });
     if (!plane || !['GET', 'OPTIONS'].includes(request.method)) return reply({ error: 'Use /flight/<hex>' }, 404);
-    if (!ALLOWED.includes(origin)) return reply({ error: 'Not from here' }, 403);
+    if (!known) return reply({ error: 'Not from here' }, 403);
     if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...base, 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'x-adsb-key', 'access-control-max-age': '86400' } });
     const key = request.headers.get('x-adsb-key') ?? ''; if (!/^[\x21-\x7e]{8,200}$/.test(key)) return reply({ error: 'This needs your own adsb.lol key', refused: true }, 401);
     let res; try { res = await fetch(`https://api.adsb.lol/v2/hex/${plane}`, { headers: { 'user-agent': 'flight-tracker', 'x-api-key': key }, signal: AbortSignal.timeout(8000) }); }

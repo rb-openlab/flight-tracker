@@ -2,7 +2,7 @@
 // and airports.json (every airport on those routes, with its runways).
 //   node scripts/fetch-positions.mjs <folder> [address of the published data.json]
 // Positions: adsb.lol, ODbL 1.0, one request per run (the keyless limit is 500 a day).
-// Aircraft type names: tar1090-db. Routes and airports: Virtual Radar Server standing data, CC0. Runways: OurAirports, public domain.
+// Aircraft type names: type-names.json, made by build-types.mjs. Routes and airports: Virtual Radar Server standing data, CC0. Runways: OurAirports, public domain.
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { gunzipSync } from 'node:zlib';
 
@@ -78,7 +78,7 @@ for (const line of runwayList.lines) {
 if (routes.size < flights.size / 4) throw new Error(`Only ${routes.size} routes matched ${flights.size} flights; keeping the site as it is`);
 
 let kinds = {};                             // what each type is called, and its class: L2J is a landplane with 2 jets, H1T a helicopter with 1 turbine
-try { const names = JSON.parse(await stored('types.json', 'https://raw.githubusercontent.com/wiedehopf/tar1090-db/master/db/icao_aircraft_types2.js')); for (const f of flights.values()) if (names[f[2]]) kinds[f[2]] = names[f[2]]; } catch (err) { console.warn('No type names this time:', err.message); }
+const names = JSON.parse(await readFile(new URL('type-names.json', import.meta.url), 'utf8')); for (const f of flights.values()) if (names[f[2]]) kinds[f[2]] = names[f[2]];
 
 const rows = [...flights.values()].map(f => [...f, routes.get(f[1]) ?? '']);
 await writeFile(`${out}/data.json`, JSON.stringify({ time: now, source: 'positions adsb.lol, ODbL 1.0; routes Virtual Radar Server standing data, CC0', fields: 'hex,callsign,type,lat,lon,altitude_ft,speed_kt,track,outside_c,seen,registration,climb_ft_min,alarm,route', flights: rows, landed, kinds }));

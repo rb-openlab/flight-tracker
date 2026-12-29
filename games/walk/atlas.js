@@ -2,11 +2,11 @@
 import { addressAt, direct } from '../places.js';
 
 const LIB = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl', STREETS = 'https://tiles.openfreemap.org/styles/liberty';
-const PHOTO = { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 14, attribution: 'Sentinel-2 cloudless by EOX, CC BY 4.0' };
+const PHOTO = { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 14, attribution: '<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0' };
 let library = null;
 const load = () => library ??= new Promise((ok, no) => {
-  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LIB + '.css'; document.head.append(css);
-  const js = document.createElement('script'); js.src = LIB + '.js'; js.onload = () => ok(window.maplibregl); js.onerror = () => { library = null; js.remove(); css.remove(); no(new Error('The map did not load')); }; document.head.append(js);
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LIB + '.css'; css.integrity = 'sha384-gNYNsUmuZqDYiT3gbirWTV5K7rt71RoveS/yXAaU09d4ZUmeDVTD3XoqB6uJAIFR'; css.crossOrigin = 'anonymous'; document.head.append(css);
+  const js = document.createElement('script'); js.src = LIB + '.js'; js.integrity = 'sha384-81ppUWZZO+pveTPk4qU9cZuScEFULHfuOMHVJHFZ7xVBlWQTG1zsPrVIMGAl1WMb'; js.crossOrigin = 'anonymous'; js.onload = () => ok(window.maplibregl); js.onerror = () => { library = null; js.remove(); css.remove(); no(new Error('The map did not load')); }; document.head.append(js);
 });
 
 /* where() gives { lat, lon, face }, target() a place or null, go(place, exact) moves the person, list(text, el, pick, full) fills a result list */

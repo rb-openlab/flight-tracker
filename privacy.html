@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="theme-color" content="#080d24">
+<title>Privacy</title><meta name="description" content="What the flight tracker and its games keep, where it is kept, and which services your browser talks to.">
+<link rel="stylesheet" href="games/font.css"><link rel="stylesheet" href="games/ui.css">
+<style>
+body { overflow: auto; height: auto; min-height: 100%; color: var(--ink); } main { max-width: 68ch; margin: 0 auto; padding: 48px 24px 72px; display: grid; gap: 48px; }
+section, header { display: grid; gap: 16px; } h1 { font: 500 28px/32px Geist, system-ui, sans-serif; letter-spacing: -.02em; } h2 { font: 500 16px/24px Geist, system-ui, sans-serif; }
+p, li, td, th { color: var(--ink-2); } b { font-weight: 500; color: var(--ink); } a { color: var(--ink); text-underline-offset: 4px; } a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; border-radius: 4px; }
+ul { padding: 0 0 0 24px; display: grid; gap: 8px; } dl { display: grid; } dl div { display: grid; grid-template-columns: 2fr 3fr; gap: 8px 24px; padding: 16px 0; border-top: 1px solid var(--rule); } dt { font-weight: 500; } dd { color: var(--ink-2); }
+header a { min-height: 48px; display: inline-flex; align-items: center; justify-self: start; } @media (max-width: 560px) { main { padding: 16px 16px 48px; } dl div { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body><main>
+<header><a href="./">Live flight tracker</a><h1>Privacy</h1><p>This covers the flight tracker and the four games. There are no advertisements, no visitor statistics and no tracking, and no cookies are set by these pages. You need no account to use any of it.</p></header>
+
+<section><h2>What stays in your browser</h2>
+<ul><li>Your settings, saved flights and games. Clearing the site's data in your browser deletes them.</li>
+<li>Booking references (PNR). A boarding pass is read on your device: the picture is not uploaded, and the name on it is not kept.</li>
+<li>A key of your own from adsb.lol, Google Maps or Cesium. It is sent only when the service it belongs to is asked something. The adsb.lol key passes through this app's server on its way, which does not store it.</li></ul></section>
+
+<section><h2>What an account stores</h2>
+<p>An account is a name and a password. There is no email address, so nobody can write to you, and nobody can reset a forgotten password. Choose a name that does not say who you are, if you prefer.</p>
+<ul><li>The name, the day it was made, and a fingerprint of the password. The password itself never leaves your browser.</li>
+<li>Your saved games and saved flights, without booking references. This includes what you call your characters and what happens in their lives.</li>
+<li>A fingerprint of each device that is signed in. It stops working after a year.</li>
+<li>A scrambled form of your internet address, to stop people from guessing passwords. It is cleared after a day, the next time somebody signs in.</li></ul>
+<p>All of this is stored with Cloudflare. It is not encrypted against the person who runs this site, who could technically read it, and it is not sold or given to anybody. It is kept until you delete it: open your account and choose <b>Delete</b>, and the account and everything saved in it are removed at once.</p></section>
+
+<section><h2>Which services your browser talks to</h2>
+<p>Maps, weather and models come straight from the services below. As with every website, each of them sees your internet address and which site asked. They also see what is written here. They have rules of their own for what they keep.</p>
+<dl>
+<div><dt>GitHub, jsDelivr</dt><dd>The pages themselves, program libraries, the typeface and aircraft models.</dd></div>
+<div><dt>Cloudflare</dt><dd>Accounts and saves, and updates with your own adsb.lol key.</dd></div>
+<div><dt>OpenFreeMap, EOX, NASA, Amazon Web Services</dt><dd>Map squares, satellite pictures and terrain of the places you look at.</dd></div>
+<div><dt>Open-Meteo</dt><dd>The rounded position of the flight or place you look at, for its weather.</dd></div>
+<div><dt>adsbdb</dt><dd>The flight number you open, when its route is not known here.</dd></div>
+<div><dt>Photon by komoot, OpenStreetMap Foundation (Nominatim)</dt><dd>In Walk and Live a life: what you type into the place search, and the spot you choose on the map.</dd></div>
+<div><dt>Overpass (overpass-api.de, private.coffee)</dt><dd>In the games: the map square you are in, for facts about its buildings.</dd></div>
+<div><dt>Panoramax</dt><dd>In Walk, when you open the street photographs: where you stand.</dd></div>
+<div><dt>City scans: Lille, CRAIG, PLATEAU, Strasbourg's store at Wasabi, Google's gstatic.com</dt><dd>Only in the cities that have scans: the parts of the city around you. Google supplies the program that unpacks them.</dd></div>
+<div><dt>Google Maps or Cesium</dt><dd>Only with a key of your own: the places you visit.</dd></div>
+</dl>
+<p>Your own location is asked for only if you press <b>Use my location</b> in the flight tracker. It is used in your browser to list the planes around you, is not sent to anybody and is not saved.</p></section>
+
+<section><h2>Good to know</h2>
+<ul><li>Positions, times and routes can be late, missing or wrong. Do not use them for navigation or to decide when to leave for the airport.</li>
+<li>Everybody you meet in the games is made up. Any likeness to a real person is chance. The buildings are real places; what happens in them in a game is not.</li>
+<li>Adult stories are off unless somebody says that they are 18 or older and switches them on. They are told in words only, and only between adults.</li>
+<li>Everything here is free and comes as it is, without a guarantee.</li></ul></section>
+
+<section><h2>Questions</h2><p>Ask in the <a href="https://github.com/IIRickyII/flight-tracker/issues">project's issue list on GitHub</a>. It is public, so leave out anything private. The <a href="https://github.com/IIRickyII/flight-tracker">code</a> is there too. Last changed on 29 December 2026.</p></section>
+</main></body>
+</html>
