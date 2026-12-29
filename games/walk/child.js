@@ -3,7 +3,7 @@
    The rules of a life are in ../lives; this file is what your hands and feet do before you are grown. */
 import * as THREE from 'three';
 import { V, rad, clamp, distance, bearing } from '../earth.js';
-import { createPerson, atAge, kinLook, tallAt } from '../people.js';
+import { createPerson, atAge, tallAt } from '../people.js';
 import { createBike } from '../bikes.js'; import { giveBody } from '../body.js';
 import { hash, dice } from '../lives/life.js';
 import { ROAD } from '../geo.js';
@@ -22,7 +22,7 @@ export function createChild(c) {
   /* ───── Who is out here with you ───── */
   const carers = () => { const l = P().kin.filter(k => /^(mother|father)$/.test(k.role) && k.alive); return l.length ? l : [{ id: `${P().seed}|aunt`, first: 'Auntie', role: 'aunt', sex: 'f', d: 40 }]; }, carer = () => { const l = carers(); return l[Math.floor(m()) % l.length]; };
   /* one face for life: the brother of four, the friend of twelve and the mother of sixty are who they always were */
-  const at_ = (k, age) => atAge({ ...(set.folk[k.id]?.look ?? kinLook(P().spec.kind, k.sex, dice(hash(k.id + '/face')))), height: k.sex === 'f' ? 1.66 : 1.78 }, k.sex, age, dice(hash(`${k.id}/look${Math.floor(age / 3)}`)));
+  const at_ = (k, age) => atAge({ ...c.folk().hair(k.id, c.folk().face(k), k.sex, age), height: k.sex === 'f' ? 1.66 : 1.78 }, k.sex, age, dice(hash(`${k.id}/look${Math.floor(age / 3)}`)));
   const grown = k => at_(k, m() / 12 + (k.d ?? 30)), young = k => at_(k, k.age);
   function pals() { const Q = P(), age = m() / 12; Q.pals ??= []; const most = age < 3 ? 0 : age < 6 ? 1 : age < 12 ? 2 : 3; while (Q.pals.length < most) { const i = Q.pals.length, r = dice(hash(`${Q.seed}/pal${i}`)), sex = r() < .5 ? 'f' : 'm'; Q.pals.push({ id: `${Q.seed}|pal${i}`, sex, first: G().name(sex), d: Math.round(r() * 2 - 1), bond: 42 }); } return Q.pals.map(q => ({ ...q, age: clamp(age + q.d, 3, 17), of: q, rel: 'Your friend' })); }
   /* children who may be around: brothers and sisters, friends, and later your own */

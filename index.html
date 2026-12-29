@@ -199,6 +199,13 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
 #games li span { min-width: 0; }
 #games b, #games small { display: block; }
 #games b { font-weight: 500; } #games small { font-size: var(--t-label); color: var(--ink-2); }
+#settings { height: fit-content; max-height: 88dvh; padding-bottom: max(24px, env(safe-area-inset-bottom)); }
+#keyForm { display: grid; gap: 16px; overflow-y: auto; padding: 4px; margin: -4px; } #keyForm > p, .fields > .label { padding: 0 16px; line-height: 24px; } #keyForm a { color: inherit; } #keySay:empty { display: none; } #keySay { color: var(--ink); }
+.switch { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 8px 16px; border-radius: 16px; cursor: pointer; } .switch:hover { background: var(--field); } .switch span { flex: 1; min-width: 0; } .switch b, .switch small { display: block; } .switch b { font-weight: 500; } .switch small { font-size: var(--t-label); color: var(--ink-2); }
+.switch input { position: absolute; opacity: 0; width: 1px; height: 1px; } .switch i { flex: none; width: 52px; height: 32px; border-radius: 16px; background: var(--field); border: 1px solid var(--ink-2); position: relative; transition: background-color .2s; } .switch i::after { content: ''; position: absolute; inset: 5px auto auto 5px; width: 20px; height: 20px; border-radius: 10px; background: var(--ink-2); transition: transform .2s cubic-bezier(.2,.8,.2,1), background-color .2s; }
+.switch input:checked + i { background: var(--ink); border-color: var(--ink); } .switch input:checked + i::after { transform: translateX(20px); background: var(--sheet); } .switch input:focus-visible + i { outline: 2px solid var(--ink); outline-offset: 2px; } @media (prefers-reduced-motion: reduce) { .switch i, .switch i::after { transition: none; } }
+.wide-button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 599px) { .app:not(.earth) #settingsOpen { display: none; } }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 
 /* Tablets: details in one row, search as a centred window */
@@ -276,6 +283,9 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
         <button class="glass round" id="account" type="button" aria-haspopup="dialog" aria-label="Your account" title="Your account">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4.500 20c.8-4 3.700-6 7.500-6s6.700 2 7.500 6"/></svg>
         </button>
+        <button class="glass round" id="settingsOpen" type="button" aria-haspopup="dialog" aria-label="Settings" title="Settings">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M4 8h9M17 8h3M4 16h3M11 16h9"/><circle cx="15" cy="8" r="2"/><circle cx="9" cy="16" r="2"/></svg>
+        </button>
         <button class="glass round" id="gamesOpen" type="button" aria-haspopup="dialog" aria-label="Games" title="Games">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 7h8a5 5 0 0 1 4.900 4l.9 4.500a2.300 2.300 0 0 1-4 2L15.500 15h-7l-2.300 2.500a2.300 2.300 0 0 1-4-2l.9-4.500A5 5 0 0 1 8 7zM8.500 9.500v3M7 11h3M15.500 10v.01M17 12v.01"/></svg>
         </button>
@@ -340,11 +350,24 @@ dialog::backdrop { background: rgba(3,5,20,.5); }
     </form>
     <p class="label" id="note" role="status"></p>
     <ul id="results"></ul>
-    <p class="credit label">Positions from <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL). Times are estimates. Not for navigation. <button type="button" id="credits">All credits</button></p>
+    <p class="credit label">Positions from <a href="https://www.adsb.lol/" target="_blank" rel="noopener">adsb.lol</a> (ODbL). Times are estimates. Not for navigation. <button type="button" id="settingsToo">Settings</button> <button type="button" id="credits">All credits</button></p>
   </dialog>
   <dialog id="games" aria-label="Games">
     <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Games on the same Earth</p><button class="round" id="closeGames" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
     <ul id="gameList"></ul>
+  </dialog>
+  <dialog id="settings" aria-labelledby="settingsName">
+    <div class="finder-top"><p id="settingsName" style="flex:1;padding:0 16px;font-weight:500">Settings</p><button class="round" id="closeSettings" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
+    <form id="keyForm">
+      <label class="switch" for="fast"><span><b>Faster updates with my key</b><small>For the flight you have open: up to every 15 seconds instead of every 4 minutes</small></span><input type="checkbox" role="switch" id="fast"><i aria-hidden="true"></i></label>
+      <div class="fields" id="keyRow" hidden>
+        <label class="label" for="key">Your adsb.lol key</label>
+        <input id="key" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" maxlength="200" aria-describedby="keySay">
+        <div class="pair"><button class="wide-button" type="button" id="keyDrop" disabled>Remove</button><button class="wide-button main" type="submit" id="keySave">Save</button></div>
+      </div>
+      <p class="label" id="keySay" role="status"></p>
+      <p class="label">The key stays in this browser and is not part of your account. It goes to adsb.lol through this app's server, which does not keep it. No key yet? <a href="https://www.adsb.lol/request" target="_blank" rel="noopener">Ask adsb.lol for one</a>. Everything works without it.</p>
+    </form>
   </dialog>
   <dialog id="about" aria-label="Credits">
     <div class="finder-top"><p style="flex:1;padding:0 16px;font-weight:500">Credits</p><button class="round" id="closeAbout" type="button" aria-label="Close"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m7 7 10 10M17 7 7 17"/></svg></button></div>
@@ -794,7 +817,7 @@ $('gamesOpen').addEventListener('click', () => {
   if (!desk.matches && $('finder').open) $('finder').close(); $('games').showModal();
 });
 $('closeGames').addEventListener('click', () => $('games').close());
-for (const id of ['finder', 'about', 'games']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
+for (const id of ['finder', 'about', 'games', 'settings']) $(id).addEventListener('click', e => { if (e.target === $(id) && !(id === 'finder' && desk.matches)) $(id).close(); });
 $('search').addEventListener('submit', e => {
   e.preventDefault();
   if (tab !== 'mine') return $('results').querySelector('button')?.click();
@@ -829,17 +852,30 @@ async function start() {
     if (location.protocol !== 'file:') history.replaceState(null, '', location.pathname);
   }
 }
-/* The backend (see backend/) follows the flight on screen, every 15 seconds while its daily allowance is healthy. Until it has a key, positions come from the published file. */
-const LIVE = 'https://flight-tracker-live.pages.dev';
-let live = false, pulled = '', pullAt = 0;
-fetch(`${LIVE}/status`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()).then(d => { live = d.live === true; pull(); }).catch(() => {});
+/* Positions come from the published file, about every 4 minutes, and nobody needs a key for that. Whoever has an adsb.lol key of their own can turn it on in the settings: then the flight on screen is asked for directly, up to every 15 seconds, through the backend (see backend/), because adsb.lol does not answer web pages.
+   The key lives in this browser alone: it is not in the account, the saves or the address, and no key is in this code. */
+const LIVE = /^(127\.0\.0\.1|localhost)$/.test(location.hostname) ? `http://${location.hostname}:8799` : 'https://flight-tracker-live.pages.dev';
+let mine = { key: '', on: false }, pulled = '', pullAt = 0, news = ''; try { mine = { ...mine, ...JSON.parse(localStorage.getItem('adsb')) }; } catch {}
+const keep = () => { try { if (mine.key) localStorage.setItem('adsb', JSON.stringify(mine)); else localStorage.removeItem('adsb'); return true; } catch { return false; } };
+const keySay = (text = news) => { news = text; $('keySay').textContent = text; }, settings = () => { $('fast').checked = mine.on || !$('keyRow').hidden && !mine.key; $('keyRow').hidden = !$('fast').checked && !mine.key; $('key').placeholder = mine.key ? 'Saved. Paste a new one to replace it' : 'Paste it here'; $('key').value = ''; $('keyDrop').disabled = !mine.key; keySay(); };
+const openSettings = () => { if (!desk.matches && $('finder').open) $('finder').close(); $('keyRow').hidden = !mine.key; settings(); $('settings').showModal(); };
+$('settingsOpen').addEventListener('click', openSettings); $('settingsToo').addEventListener('click', openSettings); $('closeSettings').addEventListener('click', () => $('settings').close());
+$('fast').addEventListener('change', e => { const on = e.target.checked; if (mine.key) { mine.on = on; keep(); news = on ? 'On. Open a flight to see it.' : ''; pullAt = 0; settings(); pull(); } else { news = ''; $('keyRow').hidden = !on; settings(); if (on) $('key').focus(); } });
+$('keyDrop').addEventListener('click', () => { mine = { key: '', on: false }; keep(); news = 'Removed from this browser.'; $('keyRow').hidden = true; settings(); $('fast').focus(); });
+$('keyForm').addEventListener('submit', async e => {
+  e.preventDefault(); const key = $('key').value.trim(); if (!key) { keySay(mine.key ? 'Your saved key stays as it is.' : 'Paste your key first.'); $('key').focus(); return; } if (!/^[\x21-\x7e]{8,200}$/.test(key)) { keySay('That does not look like a key. Copy it again, without spaces.'); return; }
+  $('keySave').disabled = true; keySay('Trying it with adsb.lol…'); const { ok, d } = await ask(flight?.hex ?? sky[0]?.hex ?? '4ca7b5', key); $('keySave').disabled = false; if (d.refused) { keySay('adsb.lol does not accept this key, so it was not saved.'); return; }
+  mine = { key, on: true }; $('key').blur(); const kept = keep(); news = !kept ? 'It works until you close this page: this browser does not allow saving.' : ok ? 'Saved. The flight you open now updates up to every 15 seconds.' : `Saved, but not tried yet: ${d.error ?? 'no answer'}.`; pullAt = 0; settings(); pull();
+});
+/* one question about one plane. The key travels in a header, never in the address */
+async function ask(hex, key) { try { const res = await fetch(`${LIVE}/flight/${hex}`, { headers: { 'x-adsb-key': key }, cache: 'no-store', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(10000) }); return { ok: res.ok, d: await res.json() }; } catch (err) { console.warn(err); return { ok: false, d: { error: 'the server did not answer' } }; } }
 async function pull() {
-  if (!live || !flight || document.hidden || (flight.hex === pulled && Date.now() < pullAt)) return;
+  if (!mine.on || !mine.key || !flight || document.hidden || (flight.hex === pulled && Date.now() < pullAt)) return;
   const { hex, callsign } = flight; pulled = hex; pullAt = Date.now() + 60000;
   try {
-    const res = await fetch(`${LIVE}/flight/${hex}`, { signal: AbortSignal.timeout(10000) }), d = await res.json();
+    const { ok, d } = await ask(hex, mine.key); if (d.refused) { mine.on = false; keep(); news = 'adsb.lol no longer accepts this key, so it was turned off.'; settings(); toast('Your adsb.lol key was refused. Updates come every 4 minutes again', 6000); return; }
     if (pulled === hex) pullAt = Date.now() + (d.next ?? 60) * 1000;
-    if (!res.ok) throw new Error(d.error); if (flight.hex !== hex || flight.callsign !== callsign) return;
+    if (!ok) throw new Error(d.error); if (flight?.hex !== hex || flight.callsign !== callsign) return;
     if (d.landed) landed[callsign] = d.landed;
     if (d.flight?.[1] === callsign) renew(row([...d.flight, flight.stops])); else if (d.landed) renew({ ...flight }, true);
   } catch (err) { console.warn(err); }

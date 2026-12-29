@@ -45,12 +45,13 @@ Fly, Live a life and Walk work with a keyboard, a touch screen or a gamepad. Dis
 - `world.js` draws the Earth at true scale: satellite imagery on real terrain, buildings, roads and runways near the ground, and the Sun and Moon where they really are.
 - Arrival times are estimates from distance and speed, not airline schedules. This is not for navigation.
 
-## Live backend
+## Live updates and keys
 
-`backend/` is a small Cloudflare Pages worker that refreshes the flight on screen as often as every 15 seconds, slowing down as its daily allowance runs low. It needs a free key from adsb.lol's [request form](https://www.adsb.lol/request), kept as a secret on Cloudflare. Their anonymous keys are refused through Cloudflare. Without one, the site uses the published file.
+Nobody needs a key: positions come from the published `data.json`, about every 4 minutes, and there is no key in this repository, in the Action or on the server.
+
+Whoever has a key of their own from adsb.lol ([ask for one](https://www.adsb.lol/request)) can turn on **Faster updates with my key** in the tracker's settings. The flight on screen is then refreshed up to every 15 seconds, slowing down as the key's daily allowance runs low. The key stays in that browser. It is sent in a header to `backend/`, a small Cloudflare Pages worker that asks adsb.lol, because adsb.lol does not answer web pages directly. The worker does not store or log it.
 
     cd backend
-    npx wrangler pages secret put ADSB_KEY --project-name flight-tracker-live
     npx wrangler pages deploy --branch main
 
 To host your own, put its address into `const LIVE` in `index.html` and your site's address into `ALLOWED` in `backend/public/_worker.js`.

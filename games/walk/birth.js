@@ -1,7 +1,7 @@
 /* The first page of Live a life: your parents at their door with the pram between them, and one sentence about you. Every underlined part of it can be changed.
    The family on the page is already the real one: being born only takes the page away. A life you had before waits untouched until then. */
 import { hash, an, dice } from '../lives/life.js';
-import { DEFAULT, kinLook } from '../people.js';
+import { DEFAULT, kinLook, childLook } from '../people.js';
 
 export function createBirth(c) {
   const { set, esc, toast } = c, KEEPS = ['path', 'folk', 'coins', 'needs', 'ahead', 'look', 'at', 'me', 'self', 'others', 'aim']; let was = null, sex = 'f', name = '', seed = '', job = 0, waits = false;
@@ -15,7 +15,7 @@ export function createBirth(c) {
 
   /* a new family. The same seed gives the same people, so that a girl can become a boy without anybody else changing */
   function draft(again) {
-    if (again || !seed) seed = `${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6).toString(36)}`; const kind = c.kind(hash(seed + '/kind')); set.look = { ...DEFAULT, ...kinLook(kind, sex, dice(hash(seed + '/me'))), name, height: sex === 'f' ? 1.66 : 1.78 }; c.vita().begin(0, true, { sex, first: name || undefined, kind, seed }); c.becomes(set.look); c.child().reset(); paint();
+    if (again || !seed) seed = `${Date.now().toString(36)}.${Math.floor(Math.random() * 1e6).toString(36)}`; const kind = c.kind(hash(seed + '/kind')); set.look = { ...DEFAULT, ...kinLook(kind, sex, dice(hash(seed + '/me'))), name, height: sex === 'f' ? 1.66 : 1.78 }; c.vita().begin(0, true, { sex, first: name || undefined, kind, seed }); { const Q = P(), of = r => Q.kin.find(k => k.role === r), ma = of('mother'), pa = of('father'); Q.like = 1; if (ma && pa) { const a = c.folk().face(ma), b = c.folk().face(pa); set.look = childLook({ ...set.look, ...kinLook(kind, sex, dice(hash(seed + '/me')), [a.person, b.person]) }, a, b, dice(hash(seed + '/like'))); } } c.becomes(set.look); c.child().reset(); paint();
   }
   function paint() {
     const Q = P(), mine = !c.draft(); $('birth').classList.toggle('busy', waits); $('bBack').hidden = mine || !was?.path; $('bOther').textContent = mine ? 'A new life' : 'Another family'; $('bGo').textContent = mine ? 'Go on' : 'Be born'; $('bGo').disabled = $('bOther').disabled = waits; $('toldMore').hidden = !mine;

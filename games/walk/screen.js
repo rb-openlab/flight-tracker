@@ -8,6 +8,7 @@ document.getElementById('app').insertAdjacentHTML('beforeend', `<section class="
       <div class="group" data-grown><span class="label">Body</span><div class="seg" id="body" role="group"><button data-v="m">Man</button><button data-v="f">Woman</button></div></div>
       <div class="group" data-grown><span class="label">Person</span><div class="faces" id="heads" role="group"></div></div>
       <div class="group" data-grown><span class="label">Skin</span><div class="sw" data-part="skin"></div></div>
+      <div class="group" data-grown><span class="label">Hairstyle</span><div class="chips" id="cuts"></div></div>
       <div class="group" data-grown><span class="label">Hair colour</span><div class="sw" data-part="hair"></div></div>
       <div class="group" id="lifeRow" hidden><span class="label">Your life</span><p id="lifeSay" style="padding:0 8px"></p></div><div class="slide" id="ageRow"><label class="label" for="age">Age</label><span class="label" id="ageN"></span><input type="range" id="age" min="19" max="80" step="1"></div><div class="slide" data-grown><label class="label" for="height">Height</label><span class="label" id="heightN"></span><input type="range" id="height" min="1.45" max="2.05" step="0.01"></div>
       <div class="slide" data-grown><label class="label" for="build">Build</label><span class="label" id="buildN"></span><input type="range" id="build" min="0.88" max="1.22" step="0.01"></div>

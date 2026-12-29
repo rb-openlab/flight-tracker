@@ -1,9 +1,9 @@
 // Live backend for the flight tracker: a Cloudflare Pages worker, free plan.
-//   GET /status        ->  { live: true once a key is set }
 //   GET /flight/<hex>  ->  { flight: [same fields as data.json, without the route] | null, landed: [lat, lon, seen] | null, next: seconds until the next update }
+//                          needs the visitor's own adsb.lol key in the x-adsb-key header. adsb.lol does not answer web pages directly, so this passes the question on.
 //   /save              ->  saved games, see below
-// It asks adsb.lol (ODbL 1.0) with a free key kept in the ADSB_KEY secret, and shares each answer between visitors.
-// The daily allowance is spread out: updates come every 15 seconds while there is plenty left, and slow down as it runs low.
+// There is no key in here and none is kept: a visitor's key is used for the one question it came with, and is never stored, logged, cached or sent anywhere but to adsb.lol (ODbL 1.0).
+// Without a key the page uses the published data.json. A key's daily allowance is spread out: updates come every 15 seconds while there is plenty left, and slow down as it runs low.
 const ALLOWED = ['https://iirickyii.github.io', 'http://127.0.0.1:4824'];
 const alarm = a => a.squawk === '7500' ? 'hijack' : a.squawk === '7600' ? 'radio' : a.squawk === '7700' || (a.emergency && a.emergency !== 'none') ? 'emergency' : '';
 
@@ -74,17 +74,18 @@ export default {
     const [, saving, , slot] = new URL(request.url).pathname.match(/^\/(save)(\/([a-z]+))?$/) ?? [];
     if (saving && (!slot || SLOTS.includes(slot) || DOORS.includes(slot))) { if (!ALLOWED.includes(origin)) return reply({ error: 'Not from here' }, 403); if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...base, 'access-control-allow-methods': 'GET, PUT, POST, DELETE', 'access-control-allow-headers': 'x-save, content-type', 'access-control-max-age': '86400' } }); try { return await saves(request, env, ctx, reply, slot); } catch (e) { console.error(e); return reply({ error: 'The save did not work' }, 500); } }
     const { pathname } = new URL(request.url), plane = pathname.match(/^\/flight\/([0-9a-f]{6})$/)?.[1];
-    if (request.method === 'GET' && pathname === '/status') return reply({ live: !!env.ADSB_KEY });
-    if (request.method !== 'GET' || !plane) return reply({ error: 'Use /status or /flight/<hex>' }, 404);
-    if (!env.ADSB_KEY) return reply({ error: 'No key is set yet' }, 503);
-    const key = new Request(new URL(`/shared/${plane}`, request.url)), kept = await caches.default.match(key);
-    if (kept) return reply(await kept.text());
-    let res; try { res = await fetch(`https://api.adsb.lol/v2/hex/${plane}`, { headers: { 'user-agent': 'flight-tracker', 'x-api-key': env.ADSB_KEY.trim() }, signal: AbortSignal.timeout(8000) }); }
-    catch { return reply({ error: 'The position source did not answer', next: 60 }, 502); }
+    /* pages from before December 2026 still ask whether there is a shared key */ if (request.method === 'GET' && pathname === '/status') return reply({ live: false });
+    if (!plane || !['GET', 'OPTIONS'].includes(request.method)) return reply({ error: 'Use /flight/<hex>' }, 404);
+    if (!ALLOWED.includes(origin)) return reply({ error: 'Not from here' }, 403);
+    if (request.method === 'OPTIONS') return new Response(null, { status: 204, headers: { ...base, 'access-control-allow-methods': 'GET', 'access-control-allow-headers': 'x-adsb-key', 'access-control-max-age': '86400' } });
+    const key = request.headers.get('x-adsb-key') ?? ''; if (!/^[\x21-\x7e]{8,200}$/.test(key)) return reply({ error: 'This needs your own adsb.lol key', refused: true }, 401);
+    let res; try { res = await fetch(`https://api.adsb.lol/v2/hex/${plane}`, { headers: { 'user-agent': 'flight-tracker', 'x-api-key': key }, signal: AbortSignal.timeout(8000) }); }
+    catch { return reply({ error: 'adsb.lol did not answer', next: 60 }, 502); }
     const number = name => { const v = res.headers.get(name); return v === null ? NaN : Number(v); };
-    if (!res.ok) return reply({ error: `The position source answered ${res.status}`, reason: (await res.text()).replaceAll(env.ADSB_KEY.trim(), '…').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 300), next: res.status === 429 ? Math.min(900, Math.max(60, number('retry-after') || 300)) : 300 }, 502);
-    const d = await res.json(), next = pace(number('x-ratelimit-remaining'), number('x-ratelimit-reset')), body = JSON.stringify({ ...shape(d.ac?.[0], Math.round(Date.now() / 1000)), next });
-    ctx.waitUntil(caches.default.put(key, new Response(body, { headers: { 'cache-control': `max-age=${Math.max(10, next - 2)}` } })));
-    return reply(body);
+    if (res.status === 401 || res.status === 403) return reply({ error: 'adsb.lol does not accept this key', refused: true }, 401);
+    if (res.status === 429) return reply({ error: 'This key has used up its requests for now', next: Math.min(900, Math.max(60, number('retry-after') || 300)) }, 429);
+    if (!res.ok) return reply({ error: `adsb.lol answered ${res.status}`, next: 300 }, 502);
+    let d; try { d = await res.json(); } catch { return reply({ error: 'adsb.lol sent something unreadable', next: 60 }, 502); }
+    return reply({ ...shape(d.ac?.[0], Math.round(Date.now() / 1000)), next: pace(number('x-ratelimit-remaining'), number('x-ratelimit-reset')) });
   }
 };
