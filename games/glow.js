@@ -21,7 +21,7 @@ export function createGlow(S, cities) {
     const X = tileX(lon, 14) * 4096, Y = tileY(lat, 14) * 4096, unit = metres(lat) / 4096, x0 = X - N / 2 / unit, y0 = Y - N / 2 / unit, lamps = [], sum = new Float32Array(N * N * 3), ground = new Float32Array(N * N), near = new Float32Array(N * N).fill(1e9);
     pen ??= new OffscreenCanvas(N, N).getContext('2d', { willReadFrequently: true }); pen.clearRect(0, 0, N, N); pen.fillStyle = '#fff'; pen.beginPath();
     for (const { data: d } of cities.values()) { if (!d) continue; const ox = d.x * 4096 - x0, oy = d.y * 4096 - y0, far = N / unit; if (-ox > 4200 || -oy > 4200 || ox > far || oy > far) continue;
-      for (const s of d.solid) { if (s.base > 0 && s.top - s.base < .6 || s.box[2] + ox < 0 || s.box[0] + ox > far || s.box[3] + oy < 0 || s.box[1] + oy > far) continue; s.ring.forEach((p, i) => { const px = ((p.x ?? p[0]) + ox) * unit, py = ((p.y ?? p[1]) + oy) * unit; if (i) pen.lineTo(px, py); else pen.moveTo(px, py); }); pen.closePath(); }
+      for (const s of d.solid) { if (s.base > 0 && s.top - s.base < .6 || s.box[2] + ox < 0 || s.box[0] + ox > far || s.box[3] + oy < 0 || s.box[1] + oy > far) continue; for (let i = 0; i < s.ring.length; i += 2) { const px = (s.ring[i] + ox) * unit, py = (s.ring[i + 1] + oy) * unit; if (i) pen.lineTo(px, py); else pen.moveTo(px, py); } pen.closePath(); }
       const L = d.lamps, pad = REACH / unit; for (let i = 0; i < L.length; i += 5) { const px = L[i] + ox, py = L[i + 1] + oy; if (px > -pad && py > -pad && px < far + pad && py < far + pad) lamps.push([px * unit + L[i + 2] * 1.4, py * unit + L[i + 3] * 1.4, L[i + 4], POWER, HIGH]); }
       const D = d.porches ?? []; for (let i = 0; i < D.length; i += 3) { const px = D[i] + ox, py = D[i + 1] + oy; if (px > -pad && py > -pad && px < far + pad && py < far + pad) lamps.push([px * unit, py * unit, D[i + 2], 14, 3]); } yield; }
     pen.fill(); const shut = pen.getImageData(0, 0, N, N).data; yield;
@@ -35,7 +35,7 @@ export function createGlow(S, cities) {
   }
   return {
     update(lat, lon, origin, on) {
-      S.lampLit.value = at ? on : 0; if (on <= 0) return; let have = 0; for (const c of cities.values()) have += c.data ? c.data.lamps.length : 0; const mark = `${cities.size}/${have}`, off = at ? Math.hypot((lat - at.lat) * 111195, (lon - at.lon) * 111195 * Math.cos(lat * Math.PI / 180)) : 1e9;
+      S.lampLit.value = at ? on : 0; if (on <= 0) return; let have = 0; for (const c of cities.values()) have += c.data ? c.data.lamps.length : 0; const mark = `${cities.size}/${have}/${cities.decked ?? 0}`, /* bridges lift their lamps */ off = at ? Math.hypot((lat - at.lat) * 111195, (lon - at.lon) * 111195 * Math.cos(lat * Math.PI / 180)) : 1e9;
       if (!job && (off > 22 || mark !== stamp)) { job = work(lat, lon); stamp = mark; } if (job) { const t = performance.now(); while (performance.now() - t < 1.6) if (job.next().done) { job = null; break; } }
       if (at) { const up = onGlobe(at.lat, at.lon), [e, n] = frameAt(up), c = up.clone().multiplyScalar(R + at.h).sub(origin), k = 1 / N; from.set(e.x * k, e.y * k, e.z * k, .5 - e.dot(c) * k, n.x * k, n.y * k, n.z * k, .5 - n.dot(c) * k, up.x, up.y, up.z, -up.dot(c), 0, 0, 0, 1); this.axes = [e, n, up]; }
     },
