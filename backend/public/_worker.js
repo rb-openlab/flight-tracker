@@ -23,17 +23,17 @@ export function pace(remaining, reset) {
   return Math.round(Math.min(600, Math.max(15, reset / remaining / 4)));
 }
 
-// Accounts and what they save: games, and the flights of the tracker. Everybody has a name and a password, and only they can open what is theirs. The browser turns the password into a key; only the key's fingerprint is stored.
+// Accounts and what they save: games, and the flights of the tracker. Everybody has a name and a password, and only they can open what is theirs. The browser turns the password into a key; only the key's fingerprint is stored. Saves and their notes arrive locked with a key that the server never sees: "lock" is that key, itself locked with the password.
 // A device that is signed in sends its token in the x-save header.
-//   POST /save/new     <-  { name, key }   ->  { token, name }, or 409 when the name is taken
-//   POST /save/in      <-  { name, key }   ->  { token, name }, or 401, or 429 after too many tries
+//   POST /save/new     <-  { name, key, lock }   ->  { token, name }, or 409 when the name is taken
+//   POST /save/in      <-  { name, key }   ->  { token, name, lock }, or 401, or 429 after too many tries
 //   POST /save/out     ->  this device is signed out
 //   POST /save/key     <-  { key, next }   ->  { token }: a new password, and every other device is signed out
 //   GET /save          ->  { slots: { fly: { rev, at, note }, … } }
 //   GET /save/<slot>   ->  { rev, at, note, data }, rev 0 when there is nothing
 //   PUT /save/<slot>   <-  { base: the rev this continues from, note, data }  ->  { rev, at }, or 409 with the newer one's { rev, at, note }
 //   DELETE /save       <-  { key }         ->  everything of this player is gone
-const SLOTS = ['fly', 'walk', 'life', 'universe', 'tracker'], DOORS = ['new', 'in', 'out', 'key'], MOST = 400000, NEW_A_DAY = 20, SAVES_AN_HOUR = 200, DAY = 86400000, STAYS = 30 * DAY, KEY = /^[0-9a-f]{64}$/;
+const SLOTS = ['fly', 'walk', 'life', 'universe', 'tracker'], DOORS = ['new', 'in', 'out', 'key'], MOST = 540000, NEW_A_DAY = 20, SAVES_AN_HOUR = 200, DAY = 86400000, STAYS = 30 * DAY, KEY = /^[0-9a-f]{64}$/, LOCK = /^[A-Za-z0-9+/=]{100,200}$/;
 const hex = b => [...new Uint8Array(b)].map(b => b.toString(16).padStart(2, '0')).join(''), mark = async s => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('real-earth-games:' + s))), fresh = n => hex(crypto.getRandomValues(new Uint8Array(n)));
 /* one home has a whole range of the new long addresses (IPv6), so the first half of one stands for the place */
 export const placeOf = ip => { if (!ip.includes(':')) return ip; const [a, b = ''] = ip.split('::'), l = a.split(':').filter(Boolean), r = b.split(':').filter(Boolean); return [...l, ...Array(Math.max(0, 8 - l.length - r.length)).fill('0'), ...r].slice(0, 4).map(x => x.replace(/^0+(?=.)/, '')).join(':'); };
@@ -44,32 +44,32 @@ async function saves(request, env, ctx, reply, slot) {
   if (+request.headers.get('content-length') > MOST * 4) return reply({ error: 'That save is too large' }, 413); const text = request.method === 'GET' ? '' : await request.text(); if (text.length > MOST) return reply({ error: 'That save is too large' }, 413); let b = {}; if (text) try { b = JSON.parse(text) ?? {}; } catch { return reply({ error: 'That is not a save' }, 400); }
   /* counts first and looks afterwards, so that many tries at once do not slip through. Once over the limit nothing more is written, so that refused tries cost nothing */
   const many = async (who, most, span) => { const n = (await db.prepare('INSERT INTO tries (who, n, since) VALUES (?1, 1, ?2) ON CONFLICT (who) DO UPDATE SET n = CASE WHEN since < ?3 THEN 1 ELSE n + 1 END, since = CASE WHEN since < ?3 THEN ?2 ELSE since END WHERE n <= ?4 OR since < ?3 RETURNING n').bind(who, now, now - span, most).first())?.n ?? Infinity; if (n === most + 1) jot('limit reached: ' + who.split('|')[0]); return n > most; };
-  const enter = async (id, name) => { const token = fresh(32); await db.prepare('INSERT INTO sessions (token, id, at) VALUES (?, ?, ?)').bind(await mark('token:' + token), id, now).run(); return reply({ token, name }); };
+  const enter = async (id, name, lock) => { const token = fresh(32); await db.prepare('INSERT INTO sessions (token, id, at) VALUES (?, ?, ?)').bind(await mark('token:' + token), id, now).run(); return reply({ token, name, lock }); };
   const from = await mark('from:' + placeOf(request.headers.get('cf-connecting-ip') ?? '')), post = request.method === 'POST';
   if (post && (slot === 'new' || slot === 'in')) {
     ctx.waitUntil(db.batch([db.prepare('DELETE FROM tries WHERE since < ?').bind(now - 86400000), db.prepare('DELETE FROM sessions WHERE at < ?').bind(now - STAYS), db.prepare('DELETE FROM log WHERE day < ?').bind(new Date(now - 90 * DAY).toISOString().slice(0, 10))]));      // what has run out is not kept
     const name = String(b.name ?? '').normalize('NFKC').trim().replace(/\s+/g, ' '), login = name.toLowerCase(); if (!/^[\p{L}\p{N}][\p{L}\p{N} ._-]{2,23}$/u.test(name) || !KEY.test(b.key)) return reply({ error: 'That is not a name and a password' }, 400);
     if (slot === 'new') {
-      if (await many('new|' + from, NEW_A_DAY, 86400000)) return reply({ error: 'Too many new accounts from here today' }, 429); const id = fresh(16);
-      const made = await db.prepare('INSERT INTO players (id, login, name, mark, made) VALUES (?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(id, login, name, await mark(id + ':' + b.key), now).run(); if (made.meta.changes) jot('new account'); return made.meta.changes ? enter(id, name) : reply({ error: 'This name is taken' }, 409);
+      if (await many('new|' + from, NEW_A_DAY, 86400000)) return reply({ error: 'Too many new accounts from here today' }, 429); if (!LOCK.test(b.lock)) return reply({ error: 'That is not a name and a password' }, 400); const id = fresh(16);
+      const made = await db.prepare('INSERT INTO players (id, login, name, mark, lock, made) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO NOTHING').bind(id, login, name, await mark(id + ':' + b.key), b.lock, now).run(); if (made.meta.changes) jot('new account'); return made.meta.changes ? enter(id, name, b.lock) : reply({ error: 'This name is taken' }, 409);
     }
     const here = 'in|' + await mark(from + '|' + login), /* a place that is stopped does not count against the name, so that one person cannot lock another one out */
       stop = await many('at|' + from, 60, 3600000) || await many(here, 10, 900000) || await many('to|' + await mark('login:' + login), 1000, 3600000);
-    if (stop) return reply({ error: 'Too many tries' }, 429); const p = await db.prepare('SELECT id, name, mark FROM players WHERE login = ?').bind(login).first(); if (!p || p.mark !== await mark(p.id + ':' + b.key)) { jot('sign-in failed'); return reply({ error: 'Wrong name or password' }, 401); }
-    await db.prepare('DELETE FROM tries WHERE who = ?').bind(here).run(); return enter(p.id, p.name);
+    if (stop) return reply({ error: 'Too many tries' }, 429); const p = await db.prepare('SELECT id, name, mark, lock FROM players WHERE login = ?').bind(login).first(); if (!p || p.mark !== await mark(p.id + ':' + b.key)) { jot('sign-in failed'); return reply({ error: 'Wrong name or password' }, 401); }
+    await db.prepare('DELETE FROM tries WHERE who = ?').bind(here).run(); return enter(p.id, p.name, p.lock);
   }
   /* from here on only with a token */
   const token = request.headers.get('x-save') ?? '', sign = KEY.test(token) ? await mark('token:' + token) : null, me = sign && await db.prepare('SELECT p.id, p.name, p.mark, s.at FROM sessions s JOIN players p ON p.id = s.id WHERE s.token = ? AND s.at > ?').bind(sign, now - STAYS).first(); if (!me) return reply({ error: 'Not signed in' }, 401);
   /* a device stays signed in for 30 days after it was last used */ if (now - me.at > DAY) ctx.waitUntil(db.prepare('UPDATE sessions SET at = ? WHERE token = ?').bind(now, sign).run());
   const id = me.id, proof = async () => { if (await many('proof|' + id, 10, 900000)) return reply({ error: 'Too many tries' }, 429); if (KEY.test(b.key) && me.mark === await mark(id + ':' + b.key)) return null; jot('wrong password for a change'); return reply({ error: 'Wrong password' }, 403); };
   if (post && slot === 'out') { await db.prepare('DELETE FROM sessions WHERE token = ?').bind(sign).run(); return reply({ out: true }); }
-  if (post && slot === 'key') { const no = await proof(); if (no) return no; if (!KEY.test(b.next)) return reply({ error: 'That is not a password' }, 400); await db.batch([db.prepare('UPDATE players SET mark = ? WHERE id = ?').bind(await mark(id + ':' + b.next), id), db.prepare('DELETE FROM sessions WHERE id = ?').bind(id)]); jot('password changed'); return enter(id, me.name); }
+  if (post && slot === 'key') { const no = await proof(); if (no) return no; if (!KEY.test(b.next) || !LOCK.test(b.lock)) return reply({ error: 'That is not a password' }, 400); await db.batch([db.prepare('UPDATE players SET mark = ?, lock = ? WHERE id = ?').bind(await mark(id + ':' + b.next), b.lock, id), db.prepare('DELETE FROM sessions WHERE id = ?').bind(id)]); jot('password changed'); return enter(id, me.name, b.lock); }
   if (request.method === 'DELETE' && !slot) { const no = await proof(); if (no) return no; await db.batch(['saves', 'sessions', 'players'].map(t => db.prepare(`DELETE FROM ${t} WHERE id = ?`).bind(id))); jot('account deleted'); return reply({ gone: true }); }
   const row = () => db.prepare('SELECT rev, at, note, data FROM saves WHERE id = ? AND slot = ?').bind(id, slot).first();
   if (request.method === 'GET' && !slot) { const { results } = await db.prepare('SELECT slot, rev, at, note FROM saves WHERE id = ?').bind(id).all(); return reply({ slots: Object.fromEntries(results.map(({ slot, ...o }) => [slot, o])) }); }
   if (!SLOTS.includes(slot)) return reply({ error: 'Use GET, PUT, POST or DELETE' }, 405); if (request.method === 'GET') return reply(await row() ?? { rev: 0 }); if (request.method !== 'PUT') return reply({ error: 'Use GET or PUT' }, 405);
   if (await many('put|' + id, SAVES_AN_HOUR, 3600000)) return reply({ error: 'Too many saves' }, 429);
-  if (typeof b.data !== 'string' || !Number.isInteger(b.base) || b.base < 0) return reply({ error: 'That is not a save' }, 400); const note = String(b.note ?? '').slice(0, 120), at = now;
+  if (typeof b.data !== 'string' || !Number.isInteger(b.base) || b.base < 0) return reply({ error: 'That is not a save' }, 400); const note = String(b.note ?? '').slice(0, 600), at = now;
   /* one statement decides, so that two devices can never both win */
   const done = b.base ? await db.prepare('UPDATE saves SET rev = rev + 1, at = ?, note = ?, data = ? WHERE id = ? AND slot = ? AND rev = ?').bind(at, note, b.data, id, slot, b.base).run() : await db.prepare('INSERT INTO saves (id, slot, rev, at, note, data) VALUES (?, ?, 1, ?, ?, ?) ON CONFLICT DO NOTHING').bind(id, slot, at, note, b.data).run();
   if (done.meta.changes) return reply({ rev: b.base + 1, at }); const newer = await row(); return reply({ rev: newer?.rev ?? 0, at: newer?.at, note: newer?.note }, 409);

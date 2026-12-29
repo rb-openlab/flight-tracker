@@ -23,11 +23,11 @@ header a { min-height: 48px; display: inline-flex; align-items: center; justify-
 <section><h2>What an account stores</h2>
 <p>An account is a name and a password. There is no email address, so nobody can write to you, and nobody can reset a forgotten password. Choose a name that does not say who you are, if you prefer.</p>
 <ul><li>The name, the day it was made, and a fingerprint of the password. The password itself never leaves your browser.</li>
-<li>Your saved games and saved flights, without booking references. This includes what you call your characters and what happens in their lives.</li>
+<li>Your saved games and saved flights, without booking references. They are locked in your browser before they are sent, with a key that only your password opens. The server can see which game was saved, when, and how large the save is, but not what is in it.</li>
 <li>A fingerprint of each device that is signed in. It stops working 30 days after the device was last used.</li>
 <li>A scrambled form of your internet address, to stop people from guessing passwords. It is cleared after a day, the next time somebody signs in.</li>
 <li>Daily totals, such as how many sign-ins failed, without names or addresses. They are cleared after 90 days.</li></ul>
-<p>All of this is stored with Cloudflare. It is not encrypted against the person who runs this site, who could technically read it, and it is not sold or given to anybody. It is kept until you delete it: open your account and choose <b>Delete</b>, and the account and everything saved in it are removed at once.</p></section>
+<p>All of this is stored with Cloudflare, and it is not sold or given to anybody. Neither Cloudflare nor the person who runs this site can read your saves there. You do still trust the pages themselves, because they are what locks and opens your saves; their code is public. Your account is kept until you delete it: open your account and choose <b>Delete</b>, and the account and everything saved in it are removed at once.</p></section>
 
 <section><h2>Which services your browser talks to</h2>
 <p>Maps, weather and models come straight from the services below. As with every website, each of them sees your internet address and which site asked. They also see what is written here. They have rules of their own for what they keep.</p>

@@ -34,6 +34,7 @@ jobs:
           key: reference-${{ steps.day.outputs.day }}
       - name: Build
         run: |
+          node scripts/lock-pages.mjs   # the security rule of each page names its own scripts, so a page changed without it would not start
           mkdir site
           cp index.html privacy.html world.js preview.png site/
           cp -r games site/
