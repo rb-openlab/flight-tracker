@@ -21,7 +21,7 @@ jobs:
     timeout-minutes: 8
     environment:
       name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
+      url: ${{ steps.deploy.outputs.page_url || steps.again.outputs.page_url }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1   # v7. Fixed to one exact version, so that nobody can change what runs here
       - id: pages
@@ -44,6 +44,12 @@ jobs:
           path: site
           retention-days: 1
       - id: deploy
+        continue-on-error: true   # GitHub does not always find the package at once, so there is a second try below
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5
+      - if: steps.deploy.outcome == 'failure'
+        run: sleep 20
+      - id: again
+        if: steps.deploy.outcome == 'failure'
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346   # v5
 
   # Books the next refresh. The "pace" environment has a 3 minute wait timer, which holds this job without using a machine.

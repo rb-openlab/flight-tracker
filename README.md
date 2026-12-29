@@ -55,12 +55,16 @@ Whoever has a key of their own from adsb.lol ([ask for one](https://www.adsb.lol
     npx wrangler@4.177.0 d1 execute flight-saves --remote --file schema.sql   # only when schema.sql has changed
     npx wrangler@4.177.0 pages deploy --branch main
 
-To host your own, put its address into `const LIVE` in `index.html` and your site's address into `ALLOWED` in `backend/public/_worker.js`.
+To host your own, make a database with `npx wrangler@4.177.0 d1 create flight-saves` and put its id into `backend/wrangler.toml`. Put the server's address into `const LIVE` in `index.html`, `const HOME` in `games/save.js` and `SERVERS` in `scripts/lock-pages.mjs`, and your site's address into `ALLOWED` in `backend/public/_worker.js`. Then run `node scripts/lock-pages.mjs`. The server of this project answers only its own site.
 
 ## Run it locally
 
     node scripts/fetch-positions.mjs .
     python3 -m http.server
+
+## Contribute
+
+Everybody can use, copy and improve this. [CONTRIBUTING.md](CONTRIBUTING.md) says how to try a change and propose it.
 
 ## Privacy and security
 
