@@ -5,3 +5,5 @@ data.json
 /airports.json
 .cache/
 .wrangler/
+.env*
+.dev.vars*

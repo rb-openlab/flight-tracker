@@ -52,7 +52,8 @@ Nobody needs a key: positions come from the published `data.json`, about every 4
 Whoever has a key of their own from adsb.lol ([ask for one](https://www.adsb.lol/request)) can turn on **Faster updates with my key** in the tracker's settings. The flight on screen is then refreshed up to every 15 seconds, slowing down as the key's daily allowance runs low. The key stays in that browser. It is sent in a header to `backend/`, a small Cloudflare Pages worker that asks adsb.lol, because adsb.lol does not answer web pages directly. The worker does not store or log it.
 
     cd backend
-    npx wrangler pages deploy --branch main
+    npx wrangler@4.177.0 d1 execute flight-saves --remote --file schema.sql   # only when schema.sql has changed
+    npx wrangler@4.177.0 pages deploy --branch main
 
 To host your own, put its address into `const LIVE` in `index.html` and your site's address into `ALLOWED` in `backend/public/_worker.js`.
 
@@ -68,7 +69,9 @@ There are no visitor statistics, no advertisements and no cookies. [privacy.html
 Found a security problem? Please report it with **Report a vulnerability** under the repository's Security tab if it is there. If not, open an issue that says only that you found something, without the details.
 
 - Accounts are a name and a password, without an email address, so a forgotten password cannot be reset.
-- The password is stretched in the browser (PBKDF2, 600,000 rounds). The server sees only the result and stores only a fingerprint of that. The same goes for sign-in tokens.
+- The password is stretched in the browser (Argon2id, 32 MiB, 3 rounds), and passwords that are easy to guess are refused there. The server sees only the result and stores only a fingerprint of that. The same goes for sign-in tokens, which run out 30 days after a device was last used.
+- Tries to sign in, new accounts and saves are limited for each account and each place. The table `log` counts failed sign-ins, reached limits, new passwords and deleted accounts for each day, without names or addresses.
+- Other websites cannot show these pages inside their own.
 - Each page allows scripts only from this site and from the libraries it uses, at fixed versions.
 - Every step of the publishing workflow is fixed to one exact commit.
 
@@ -99,5 +102,5 @@ That covers the code only. These parts belong to others and keep their own licen
 - Aircraft models: [Flightradar24](https://github.com/Flightradar24/fr24-3d-models) and FlightGear, GPL-2.0, loaded from their repository.
 - In the tracker and the games: weather from [Open-Meteo](https://open-meteo.com/) (CC BY 4.0), place search by [Photon](https://photon.komoot.io/) from komoot, people and their movements from [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (MIT, see `games/people/LICENSE`), how faces and bodies grow up and age from [MakeHuman](http://www.makehumancommunity.org/) (CC0), cars from several makers on Sketchfab (CC BY 4.0, listed in `games/cars/CREDITS.md`).
 - In the universe: planet positions from [JPL](https://ssd.jpl.nasa.gov/planets/approx_pos.html), stars from the [HYG database](https://codeberg.org/astronexus/hyg) 4.4 by David Nash and galaxies from [OpenNGC](https://github.com/mattiaverga/OpenNGC) by Mattia Verga. The files in `games/universe/data/` are shortened copies of these two, under the same licence, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
-- Libraries, loaded from jsDelivr: [three.js](https://threejs.org/), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh) and [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) (MIT), [3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS) and [Rapier](https://rapier.rs/) (Apache-2.0), [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js), [pbf](https://github.com/mapbox/pbf) and [vector-tile](https://github.com/mapbox/vector-tile-js) (BSD-3-Clause). Typeface: [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1).
+- Libraries, loaded from jsDelivr: [three.js](https://threejs.org/), [three-mesh-bvh](https://github.com/gkjohnson/three-mesh-bvh), [zxing-wasm](https://github.com/Sec-ant/zxing-wasm) and [hash-wasm](https://github.com/Daninet/hash-wasm) (MIT), [3DTilesRendererJS](https://github.com/NASA-AMMOS/3DTilesRendererJS) and [Rapier](https://rapier.rs/) (Apache-2.0), [MapLibre GL JS](https://github.com/maplibre/maplibre-gl-js), [pbf](https://github.com/mapbox/pbf) and [vector-tile](https://github.com/mapbox/vector-tile-js) (BSD-3-Clause). Typeface: [Geist](https://github.com/vercel/geist-font) (SIL Open Font License 1.1).
 - City scans, 41 runways, street photographs and surfaces are credited under **Credits** in each game.

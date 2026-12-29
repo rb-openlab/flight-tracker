@@ -7,3 +7,5 @@ CREATE INDEX IF NOT EXISTS sessions_of ON sessions (id);
 CREATE TABLE IF NOT EXISTS tries (who TEXT PRIMARY KEY, n INTEGER NOT NULL, since INTEGER NOT NULL) WITHOUT ROWID;
 -- Saved games: one row for each player and game
 CREATE TABLE IF NOT EXISTS saves (id TEXT NOT NULL, slot TEXT NOT NULL, rev INTEGER NOT NULL, at INTEGER NOT NULL, note TEXT NOT NULL DEFAULT '', data TEXT NOT NULL, PRIMARY KEY (id, slot)) WITHOUT ROWID;
+-- The security log: how often something happened on a day, such as a failed sign-in, without names or addresses. Cleared after 90 days
+CREATE TABLE IF NOT EXISTS log (day TEXT NOT NULL, what TEXT NOT NULL, n INTEGER NOT NULL, PRIMARY KEY (day, what)) WITHOUT ROWID;

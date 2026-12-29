@@ -1,12 +1,12 @@
 /* The big map: shows where you are and puts your person on the exact spot you choose. The map library is only fetched when the map is first opened. */
 import { addressAt, direct } from '../places.js';
 
-const LIB = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.9.0/dist/maplibre-gl', STREETS = 'https://tiles.openfreemap.org/styles/liberty';
+const LIB = 'https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl', STREETS = 'https://tiles.openfreemap.org/styles/liberty';
 const PHOTO = { type: 'raster', tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'], tileSize: 256, maxzoom: 14, attribution: '<a href="https://cloudless.eox.at" target="_blank" rel="noopener">EOxCloudless</a> by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0' };
 let library = null;
 const load = () => library ??= new Promise((ok, no) => {
-  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LIB + '.css'; css.integrity = 'sha384-gNYNsUmuZqDYiT3gbirWTV5K7rt71RoveS/yXAaU09d4ZUmeDVTD3XoqB6uJAIFR'; css.crossOrigin = 'anonymous'; document.head.append(css);
-  const js = document.createElement('script'); js.src = LIB + '.js'; js.integrity = 'sha384-81ppUWZZO+pveTPk4qU9cZuScEFULHfuOMHVJHFZ7xVBlWQTG1zsPrVIMGAl1WMb'; js.crossOrigin = 'anonymous'; js.onload = () => ok(window.maplibregl); js.onerror = () => { library = null; js.remove(); css.remove(); no(new Error('The map did not load')); }; document.head.append(js);
+  const css = document.createElement('link'); css.rel = 'stylesheet'; css.href = LIB + '.css'; css.integrity = 'sha384-uTttxo/aOKbdE5RlD/SPzSDoDmNvGlUYPjONi2MN/b7c9HPSvW07OIuyP7uL6jxK'; css.crossOrigin = 'anonymous'; document.head.append(css);
+  const js = document.createElement('script'); js.src = LIB + '.js'; js.integrity = 'sha384-nXMl9YiLoSG5KBPTFgvxVuIqQQcqIvo0bFrvoEaGJC6r7IibIzF1S36Zbf/sKBtL'; js.crossOrigin = 'anonymous'; js.onload = () => ok(window.maplibregl); js.onerror = () => { library = null; js.remove(); css.remove(); no(new Error('The map did not load')); }; document.head.append(js);
 });
 
 /* where() gives { lat, lon, face }, target() a place or null, go(place, exact) moves the person, list(text, el, pick, full) fills a result list */
