@@ -78,7 +78,15 @@ This is a free, non-commercial project, and some of its sources depend on that. 
 
 ## Licence
 
-No licence has been chosen for the code in this repository yet. Until there is one, you may read it here, but not reuse it. The material listed under Credits keeps the licences named there.
+The code is under the [MIT licence](LICENSE): use it, change it and share it, as long as the copyright notice stays with it.
+
+That covers the code only. These parts belong to others and keep their own licences:
+
+- `games/people/`: Microsoft Rocketbox, MIT, and MakeHuman, CC0 (see `games/people/LICENSE`)
+- `games/cars/`: several makers, CC BY 4.0 (see `games/cars/CREDITS.md`)
+- `games/universe/data/`: HYG and OpenNGC, CC BY-SA 4.0
+- `data.json`, which the workflow publishes: adsb.lol, ODbL 1.0
+- everything that is loaded while the pages run, such as maps, pictures, aircraft models and libraries: see Credits
 
 ## Credits
 
