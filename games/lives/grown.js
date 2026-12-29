@@ -1,8 +1,8 @@
 /* What only happens with "Adult stories" switched on (World, in the settings), and only to somebody who is 18 or older: nights out, desire, drink, drugs, violence, debt and bad language.
    Everything is told and nothing is shown; doors close where they should. Written like events.js and moves.js. tale: how far a longer story has come. */
-const E = (id, a, w, t, c, o = {}) => ({ id, a: [Math.max(18, a[0]), a[1]], w, t, c, grown: true, ...o });
-const love = G => G.love(), T = G => G.P.tale ??= {}, near = (k, v) => { if (k) k.bond = Math.min(100, Math.max(0, k.bond + v)); }, hooked = G => G.P.ill.some(i => i.n === 'an addiction'), relax = (G, v) => { G.P.stress = Math.max(0, G.P.stress - v); };
-const risk = (G, q) => { if (G.chance(q)) G.sick('an infection you would rather not discuss'); };
+import { E, N, T, love, near, relax, risk } from './adult.js';
+import { CLOSE, EVENINGS } from './close.js';
+const hooked = G => G.P.ill.some(i => i.n === 'an addiction');
 /* taking something. Every time has the same small chance to end badly */
 function high(G, q) { G.add('happy', 7); G.add('health', -7); if (G.chance(.02) && G.P.s.health < 55) { G.die('Your heart stopped on a bathroom floor.'); return 'The music goes on without you.'; } if (G.chance(.06)) { G.add('health', -28); return 'You wake up in a hospital. A nurse with tired eyes tells you how close it was, in minutes.'; } if (G.chance(q)) G.sick('an addiction'); return ''; }
 
@@ -105,10 +105,11 @@ export const GROWN = [
     ['Say all four', G => { G.add('happy', 14); if (G.chance(.55)) { G.quit(); return '"Go fuck yourself, Martin." You are on the street in nine minutes, with a stapler and applause.'; } G.P.job.perf += 6; return '"Go fuck yourself, Martin." There is a long silence. Then Martin asks how you would do it.'; }], ['Say the other two', G => { G.P.job.perf += 1; return '"Yourself, Martin?" It makes no sense. He thinks about it all day.'; }], ['Smile', G => { G.P.stress += 7; return 'You write the four words in your notebook, very neatly.'; }],
   ], { cd: 70, if: G => G.P.job, wild: [0] }),
   E('g_flat', [22, 90], 1, 'There is a smell in the stairwell. Nobody has seen the old man on the third floor since the first snow.', [['Break the door', G => { G.add('happy', -8); G.add('smart', 2); return 'He is in his chair, with the paper on his knees. You sit down on the floor and stay until somebody comes.'; }], ['Call somebody', G => { G.add('happy', -4); return 'They carry him down past your door. Seven weeks. You had complained about his radio once.'; }]], { once: true }),
+  ...CLOSE,
 ];
 
-const N = (tab, name, note, can, run, every = 1) => ({ tab, name, note, can: (G, x) => G.adult && !G.P.jail && can(G, x), run, every });
 export const NIGHTS = {
+  ...EVENINGS,
   nDrink: N('night', 'Go drinking', G => G.money(60), () => true, G => { G.gain(-60); G.add('happy', 7); G.add('health', -2); relax(G, 6); if (G.chance(.07)) G.P.habits.drink = true; return G.one(['Seven bars, one shoe. The shoe is yours, at least.', 'You tell the barman your whole life. He gives you a glass of water and a hug.', 'You wake up with a traffic cone. It has a name, and you cannot remember it.', 'You kiss somebody by the bins, and it is honestly lovely.']); }),
   nCompany: N('night', 'Look for company', 'One night, no promises', () => true, G => {
     if (!G.chance(.3 + G.P.s.looks / 170)) { G.add('happy', -3); return G.one(['You talk to four people. The fifth is a mirror.', 'You go home with chips.', '"You remind me of my brother," they say. That is that.']); } G.add('happy', 10); relax(G, 8); risk(G, .06); if (love(G)) { if (T(G).open !== 1) { if (G.chance(.32)) { G.bond(-40); return `The door closes. ${love(G).first} has the same friends as you, and by noon they have all rung.`; } G.P.affair = true; } } return G.one(['The door closes. In the morning you both pretend to remember the names.', 'The door closes. The neighbours write a letter to the building.', 'It is clumsy and kind, and the bed breaks. You carry it down together at dawn.']);
