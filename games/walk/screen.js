@@ -14,9 +14,11 @@ document.getElementById('app').insertAdjacentHTML('beforeend', `<section class="
       <div class="slide" data-grown><label class="label" for="build">Build</label><span class="label" id="buildN"></span><input type="range" id="build" min="0.88" max="1.22" step="0.01"></div>
     </div>
     <div class="pane scroll" id="tab-wear" hidden>
-      <div class="group"><span class="label">Top</span><div class="sw" data-part="top"></div></div>
-      <div class="group"><span class="label">Trousers</span><div class="sw" data-part="bottom"></div></div>
-      <div class="group"><span class="label">Shoes</span><div class="sw" data-part="shoes"></div></div>
+      <div class="seg" id="wearKind" role="group" aria-label="What to change"><button data-v="outfit">Outfit</button><button data-v="colours">Colours</button></div>
+      <div class="group" id="outfitRow"><span class="label" id="outfitN" aria-live="polite"></span><div class="outfits" id="outfits" role="group" aria-label="Outfit"></div><p class="label" id="outfitNo" hidden>This person's scarf and clothes are one piece. Choose another person under You to change outfits.</p></div>
+      <div class="group" data-colours><span class="label">Top</span><div class="sw" data-part="top"></div></div>
+      <div class="group" data-colours><span class="label">Trousers or skirt</span><div class="sw" data-part="bottom"></div></div>
+      <div class="group" data-colours><span class="label">Shoes</span><div class="sw" data-part="shoes"></div></div>
       <div><button class="quiet" id="shuffle">Surprise me</button></div>
     </div>
     <div class="pane scroll" id="tab-car" hidden>
