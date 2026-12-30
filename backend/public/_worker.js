@@ -4,7 +4,7 @@
 //   /save              ->  saved games, see below
 // There is no key in here and none is kept: a visitor's key is used for the one question it came with, and is never stored, logged, cached or sent anywhere but to adsb.lol (ODbL 1.0).
 // Without a key the page uses the published data.json. A key's daily allowance is spread out: updates come every 15 seconds while there is plenty left, and slow down as it runs low.
-const ALLOWED = ['https://iirickyii.github.io'], NEAR = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;      // pages on one's own computer may only ask a worker that runs there too
+const ALLOWED = ['https://rb-openlab.github.io'], NEAR = /^http:\/\/(127\.0\.0\.1|localhost)(:\d+)?$/;      // pages on one's own computer may only ask a worker that runs there too
 const alarm = a => a.squawk === '7500' ? 'hijack' : a.squawk === '7600' ? 'radio' : a.squawk === '7700' || (a.emergency && a.emergency !== 'none') ? 'emergency' : '';
 
 export function shape(a, now) {
